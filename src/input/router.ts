@@ -120,8 +120,12 @@ export class InputRouter {
     if (mod && key === 'y') { e.preventDefault(); this.app.redo(); return; }
     if (mod && key === 'd') { e.preventDefault(); this.app.duplicateSelection(); return; }
     if (mod && key === 'a') { e.preventDefault(); this.app.selectAll(); return; }
+    if (mod && key === 'g') { e.preventDefault(); if (e.shiftKey) this.app.ungroupSelection(); else this.app.groupSelection(); return; }
     if (mod || e.altKey) return;
     switch (key) {
+      case 'g': if (e.shiftKey) this.app.ungroupSelection(); else this.app.groupSelection(); break;
+      case 'h': this.app.toggleHole(); break;
+      case 'enter': { const o = this.app.selectedObj.value; if (o?.kind === 'group') this.app.enterGroup(o.id); break; }
       case 'delete': case 'backspace': this.app.deleteSelection(); break;
       case 'escape': this.app.escape(); break;
       case 'b': this.app.startPlace('box'); break;

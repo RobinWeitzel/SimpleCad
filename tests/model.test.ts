@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyDoc } from '../src/model/types';
-import { addObjects, duplicate, makeShape, removeObjects, updateObjects } from '../src/model/doc';
+import { addObjects, duplicateObjs, makeShape, removeObjects, updateObjects } from '../src/model/doc';
 import { History } from '../src/model/history';
 import { defaultParams, normalizeParams, SHAPE_KINDS, SHAPES } from '../src/model/shapes';
 import { snap } from '../src/geom/snap';
@@ -23,10 +23,10 @@ describe('doc ops', () => {
 
   it('duplicate gives new ids and offsets', () => {
     const a = makeShape('box', [0, 0, 0], '#fff');
-    const { doc, ids } = duplicate(addObjects(emptyDoc(), [a]), [a.id], [10, 10, 0]);
-    expect(doc.objects).toHaveLength(2);
+    const { objs, ids } = duplicateObjs([a], [a.id], [10, 10, 0]);
+    expect(objs).toHaveLength(2);
     expect(ids[0]).not.toBe(a.id);
-    expect(doc.objects[1].pos).toEqual([10, 10, 0]);
+    expect(objs[1].pos).toEqual([10, 10, 0]);
   });
 });
 

@@ -1,8 +1,7 @@
-import * as THREE from 'three';
 import type { App } from '../app';
 import type { PenEvent, Tool } from './tool';
 import type { ShapeKind } from '../model/types';
-import { addObjects, makeShape, nextColor } from '../model/doc';
+import { makeShape, nextColor } from '../model/doc';
 import { snap } from '../geom/snap';
 import { clean, rotForNormal } from '../geom/transform';
 import type { Vec3 } from '../geom/vec';
@@ -44,7 +43,7 @@ export class PlaceTool implements Tool {
     const s = this.app.surfaceAt(px, new Set([this.id_])); // not the ghost itself
     if (!s) return null;
     const n = s.normal.toArray() as Vec3;
-    const upright = s.normal.dot(new THREE.Vector3(0, 0, 1)) > 0.999;
+    const upright = s.normal.z > 0.999;
     return {
       pos: snapOnFace(s.point.toArray() as Vec3, n, this.app.doc.value.settings.grid),
       rot: upright ? [0, 0, 0] : rotForNormal(n),
@@ -62,7 +61,7 @@ export class PlaceTool implements Tool {
     shape.rot = at.rot;
     if (this.id_) shape.id = this.id_;
     this.id_ = shape.id;
-    this.app.preview(addObjects(this.base, [shape]));
+    this.app.preview(this.app.levelEdit(this.base, (objs) => [...objs, shape]));
   }
 
   /** Drop the ghost if it is on a surface. Returns whether it was placed. */

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { Box, Circle, Copy, Cylinder, Magnet, Maximize, PanelRight, PanelTop, Redo2, Square, Trash2, Undo2, X } from 'lucide-preact';
+import { Box, Circle, Copy, Cylinder, Eye, EyeOff, Group, Magnet, Maximize, PanelRight, PanelTop, Redo2, Square, SquareDashed, Trash2, Undo2, Ungroup, X } from 'lucide-preact';
 import { App as Controller } from '../app';
 import type { ShapeKind } from '../model/types';
 import { SHAPES } from '../model/shapes';
@@ -71,9 +71,15 @@ function Library({ app }: { app: Controller }) {
 function ContextBar({ app }: { app: Controller }) {
   const n = app.selection.value.length;
   if (!n) return null;
+  const one = app.selectedObj.value;
+  const objs = app.levelObjs.value.filter((o) => app.selection.value.includes(o.id));
+  const holes = objs.every((o) => o.mode === 'hole');
   return (
     <div class="contextbar" role="toolbar" aria-label="Selection">
       <span class="count">{n === 1 ? '1 object' : `${n} objects`}</span>
+      {n >= 2 && <Button label="Group" onClick={() => app.groupSelection()}><Group size={20} /></Button>}
+      {one?.kind === 'group' && <Button label="Ungroup" onClick={() => app.ungroupSelection()}><Ungroup size={20} /></Button>}
+      <Button label={holes ? 'Solid' : 'Hole'} active={holes} onClick={() => app.toggleHole()}><SquareDashed size={20} /></Button>
       <Button label="Duplicate" onClick={() => app.duplicateSelection()}><Copy size={20} /></Button>
       <Button label="Delete" onClick={() => app.deleteSelection()}><Trash2 size={20} /></Button>
       <Button label="Done" onClick={() => app.select([])}><X size={20} /></Button>
@@ -101,7 +107,13 @@ export function App() {
               <Button label="Undo" disabled={!app.canUndo.value} onClick={() => app.undo()}><Undo2 size={20} /></Button>
               <Button label="Redo" disabled={!app.canRedo.value} onClick={() => app.redo()}><Redo2 size={20} /></Button>
             </div>
-            <div class="group"><SnapButton app={app} /></div>
+            <div class="group">
+              <SnapButton app={app} />
+              <Button label={app.doc.value.settings.showHoles ? 'Holes shown' : 'Holes hidden'} active={app.doc.value.settings.showHoles}
+                onClick={() => app.setShowHoles(!app.doc.value.settings.showHoles)}>
+                {app.doc.value.settings.showHoles ? <Eye size={20} /> : <EyeOff size={20} />}
+              </Button>
+            </div>
             <nav class="group views" aria-label="Views">
               <Button label="Top" onClick={() => app.vp.setView('top')}><PanelTop size={20} /></Button>
               <Button label="Front" onClick={() => app.vp.setView('front')}><Square size={20} /></Button>
@@ -118,6 +130,13 @@ export function App() {
           {app?.status.value === 'loading' && <div class="toast">Loading…</div>}
           {app?.status.value === 'error' && <div class="toast error">Could not load the geometry engine. Try reloading.</div>}
           {app?.hint.value && <div class="toast">{app.hint.value}</div>}
+          {app && app.path.value.length > 0 && (
+            <div class="breadcrumb">
+              <span>Editing</span>
+              {app.pathNames.value.map((name, i) => <span key={i} class="crumb">› {name}</span>)}
+              <button class="chip" onClick={() => app.exitGroup()}>Done</button>
+            </div>
+          )}
           {app && <ContextBar app={app} />}
           {app && <Properties app={app} />}
         </main>

@@ -150,3 +150,18 @@ body { background: var(--bg); overflow: hidden; overscroll-behavior: none; user-
   margin-top: -36px; width: 80px; text-align: center; pointer-events: none;
   padding: 3px 0; border-radius: 10px; background: var(--accent); color: #fff; font-size: 13px; font-variant-numeric: tabular-nums;
 }
+
+.segmented { display: flex; gap: 2px; padding: 3px; margin: 6px 0 4px; border-radius: 10px; background: #eef0f3; }
+.segmented button {
+  flex: 1; min-height: 36px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 14px;
+  color: var(--muted); cursor: pointer; touch-action: manipulation;
+}
+.segmented button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+.chip.wide { width: 100%; margin-top: 6px; }
+.row.align { align-items: center; margin-bottom: 4px; }
+.row.align .axis { width: 16px; font-size: 13px; color: var(--muted); }
+.breadcrumb {
+  position: absolute; top: 12px; left: 12px; display: flex; align-items: center; gap: 6px;
+  padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--accent); color: #fff; font-size: 14px;
+}
+.breadcrumb .chip { flex: none; min-height: 32px; padding: 0 12px; background: #fff; border: 0; color: var(--accent); font-weight: 600; }

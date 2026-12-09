@@ -28,8 +28,10 @@ export function Keypad({ app }: { app: App }) {
   const press = (k: string) => {
     const t = st.current.text;
     if (k === '±') return set(t.startsWith('-') ? t.slice(1) : '-' + t);
-    // The first digit replaces the shown value; an operator continues it.
-    set(st.current.fresh && !'+−×÷'.includes(k) ? k : t + k);
+    // The first digit (or a minus) replaces the shown value; other
+    // operators continue it, so "+5" adds to the current value.
+    if (st.current.fresh) return set(k === '−' ? '-' : '+×÷'.includes(k) ? t + k : k);
+    set(t + k);
   };
   const back = () => set(st.current.text.slice(0, -1));
 

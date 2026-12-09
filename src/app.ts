@@ -6,9 +6,11 @@ import { HandlesOverlay } from './view/handles';
 import { loadKernel, type Kernel } from './geom/kernel';
 import type { Vec3 } from './geom/vec';
 import { History } from './model/history';
-import { emptyDoc, type Doc, type ShapeKind, type ShapeObj } from './model/types';
-import { duplicate, findObj, removeObjects, updateObjects } from './model/doc';
-import { rotateWorld, type Axis } from './geom/transform';
+import { emptyDoc, type Doc, type Obj, type ShapeKind, type ShapeObj } from './model/types';
+import {
+  alignObjs, duplicateObjs, editLevel, groupObjs, levelMatrix, levelObjects, mapIds, paint, ungroupObjs, type AlignAt,
+} from './model/doc';
+import { boxOf, mirrorObj, rotateWorld, type Axis } from './geom/transform';
 import { InputRouter } from './input/router';
 import { SelectTool } from './tools/selectTool';
 import { PlaceTool } from './tools/placeTool';
@@ -38,12 +40,34 @@ export class App {
   readonly placing = signal<ShapeKind | null>(null);
   /** Open keypad, if any. */
   readonly keypad = signal<KeypadRequest | null>(null);
+  /** Group ids from the top level down to the group being edited. */
+  readonly path = signal<string[]>([]);
+  /** Objects of the level being edited. */
+  readonly levelObjs = computed<Obj[]>(() => levelObjects(this.doc.value, this.path.value) ?? []);
+  /** Level frame → world, and back. */
+  readonly levelMat = computed(() => levelMatrix(this.doc.value, this.path.value));
+  readonly levelInv = computed(() => this.levelMat.value.clone().invert());
+  /** The selected object when exactly one is selected. */
+  readonly selectedObj = computed<Obj | null>(() => {
+    const ids = this.selection.value;
+    return ids.length === 1 ? this.levelObjs.value.find((o) => o.id === ids[0]) ?? null : null;
+  });
   /** The selected shape when exactly one shape is selected. */
   readonly selectedShape = computed<ShapeObj | null>(() => {
-    const ids = this.selection.value;
-    if (ids.length !== 1) return null;
-    const o = findObj(this.doc.value, ids[0]);
+    const o = this.selectedObj.value;
     return o && o.kind !== 'group' ? o : null;
+  });
+  /** Names of the groups being edited, for the breadcrumb. */
+  readonly pathNames = computed(() => {
+    const names: string[] = [];
+    let objs = this.doc.value.objects;
+    for (const id of this.path.value) {
+      const g = objs.find((o) => o.id === id);
+      if (!g || g.kind !== 'group') break;
+      names.push(g.name ?? 'Group');
+      objs = g.children;
+    }
+    return names;
   });
   private historyVersion = signal(0);
   readonly canUndo = computed(() => (this.historyVersion.value, this.history.canUndo));
@@ -78,7 +102,7 @@ export class App {
     if (saved) this.doc.value = saved;
     this.scene = new SceneView(kernel);
     this.vp.scene.add(this.scene.root);
-    effect(() => this.scene!.sync(this.doc.value));
+    effect(() => this.scene!.sync(this.doc.value, this.path.value));
     effect(() => this.scene!.setSelection(this.selection.value));
     let first = true;
     effect(() => {
@@ -143,9 +167,24 @@ export class App {
   private restore(d: Doc) {
     batch(() => {
       this.doc.value = d;
-      this.selection.value = this.selection.value.filter((id) => findObj(d, id));
+      // Leave groups that no longer exist.
+      let path = this.path.value;
+      while (path.length && !levelObjects(d, path)) path = path.slice(0, -1);
+      if (path !== this.path.value) this.path.value = path;
+      const objs = levelObjects(d, path) ?? [];
+      this.selection.value = this.selection.value.filter((id) => objs.some((o) => o.id === id));
       this.historyVersion.value++;
     });
+  }
+
+  /** A document with one level's object list changed. */
+  levelEdit(base: Doc, fn: (objs: Obj[]) => Obj[]): Doc {
+    return editLevel(base, this.path.value, fn);
+  }
+
+  /** One undoable change to the current level. */
+  private commitLevel(fn: (objs: Obj[]) => Obj[]): void {
+    this.commit(this.levelEdit(this.doc.value, fn));
   }
 
   // ── Selection and actions ────────────────────────────────
@@ -155,44 +194,129 @@ export class App {
   }
 
   selectAll(): void {
-    this.select(this.doc.value.objects.filter((o) => !o.hidden).map((o) => o.id));
+    this.select(this.levelObjs.value.filter((o) => !o.hidden).map((o) => o.id));
   }
 
   isLocked(id: string): boolean {
-    return !!findObj(this.doc.value, id)?.locked;
+    return !!this.levelObjs.value.find((o) => o.id === id)?.locked;
+  }
+
+  private get selected(): Obj[] {
+    const set = new Set(this.selection.value);
+    return this.levelObjs.value.filter((o) => set.has(o.id));
   }
 
   deleteSelection(): void {
     if (!this.selection.value.length) return;
-    this.commit(removeObjects(this.doc.value, this.selection.value));
+    const set = new Set(this.selection.value);
+    this.commitLevel((objs) => objs.filter((o) => !set.has(o.id)));
     this.select([]);
   }
 
   duplicateSelection(): void {
     if (!this.selection.value.length) return;
     // Place the copy beside the original, one grid step apart.
-    const width = this.scene?.bounds(this.selection.value).getSize(new THREE.Vector3()).x ?? 20;
+    const width = boxOf(this.selected).getSize(new THREE.Vector3()).x || 20;
     const grid = this.doc.value.settings.grid || 1;
     const step = Math.ceil((width + grid) / grid) * grid;
-    const r = duplicate(this.doc.value, this.selection.value, [step, 0, 0]);
-    this.commit(r.doc);
-    this.select(r.ids);
+    let ids: string[] = [];
+    this.commitLevel((objs) => {
+      const r = duplicateObjs(objs, this.selection.value, [step, 0, 0]);
+      ids = r.ids;
+      return r.objs;
+    });
+    this.select(ids);
   }
 
-  /** Apply a change to every selected shape as one undo step. */
-  editSelection(fn: (o: ShapeObj) => ShapeObj): void {
+  /** Apply a change to every selected (unlocked) object as one undo step. */
+  editSelection(fn: (o: Obj) => Obj): void {
     if (!this.selection.value.length) return;
-    this.commit(updateObjects(this.doc.value, this.selection.value, (o) => (o.kind === 'group' || o.locked ? o : fn(o))));
+    this.commitLevel((objs) => mapIds(objs, this.selection.value, (o) => (o.locked ? o : fn(o))));
+  }
+
+  /** Like editSelection, for changes that only make sense on shapes. */
+  editShapes(fn: (o: ShapeObj) => ShapeObj): void {
+    this.editSelection((o) => (o.kind === 'group' ? o : fn(o)));
   }
 
   rotateSelection(axis: Axis, deg: number): void {
     this.editSelection((o) => rotateWorld(o, axis, deg));
   }
 
+  /** Mirror each selected object across its own centre. */
+  mirrorSelection(axis: Axis): void {
+    this.editSelection((o) => mirrorObj(o, axis));
+  }
+
+  setColor(color: string): void {
+    this.editSelection((o) => paint(o, color));
+  }
+
+  /** Make the selection holes, or solids if they all are holes already. */
+  toggleHole(): void {
+    const sel = this.selected;
+    if (!sel.length) return;
+    const mode = sel.every((o) => o.mode === 'hole') ? 'solid' : 'hole';
+    this.editSelection((o) => ({ ...o, mode }));
+  }
+
+  groupSelection(): void {
+    let id = '';
+    this.commitLevel((objs) => {
+      const r = groupObjs(objs, this.selection.value);
+      if (!r) return objs;
+      id = r.id;
+      return r.objs;
+    });
+    if (id) this.select([id]);
+  }
+
+  ungroupSelection(): void {
+    const g = this.selectedObj.value;
+    if (!g || g.kind !== 'group') return;
+    let ids: string[] = [];
+    this.commitLevel((objs) => {
+      const r = ungroupObjs(objs, g.id);
+      if (!r) return objs;
+      ids = r.ids;
+      return r.objs;
+    });
+    this.select(ids);
+  }
+
+  alignSelection(axis: Axis, at: AlignAt): void {
+    this.commitLevel((objs) => alignObjs(objs, this.selection.value, axis, at));
+  }
+
+  /** Edit the parts of a group. */
+  enterGroup(id: string): void {
+    const g = this.levelObjs.value.find((o) => o.id === id);
+    if (!g || g.kind !== 'group') return;
+    batch(() => {
+      this.path.value = [...this.path.value, id];
+      this.selection.value = [];
+    });
+  }
+
+  /** Back out one level, selecting the group that was being edited. */
+  exitGroup(): void {
+    const path = this.path.value;
+    if (!path.length) return;
+    batch(() => {
+      this.path.value = path.slice(0, -1);
+      this.selection.value = [path[path.length - 1]];
+    });
+  }
+
   /** Grid snap step in mm; 0 turns snapping off. Not an undo step. */
   setGrid(step: number): void {
     const d = this.doc.value;
     this.doc.value = { ...d, settings: { ...d.settings, grid: step } };
+  }
+
+  setShowHoles(show: boolean): void {
+    const d = this.doc.value;
+    this.doc.value = { ...d, settings: { ...d.settings, showHoles: show } };
   }
 
   openKeypad(req: KeypadRequest): void {
@@ -207,7 +331,8 @@ export class App {
     if (this.tool !== this.selectTool) {
       this.tool.cancel();
       this.setTool(this.selectTool);
-    } else this.select([]);
+    } else if (this.selection.value.length) this.select([]);
+    else this.exitGroup();
   }
 
   // ── Placing ──────────────────────────────────────────────
@@ -268,54 +393,78 @@ export class App {
     this.scene?.setHover(null);
   }
 
-  // ── Picking ──────────────────────────────────────────────
+  // ── Picking (results are in the current level's frame) ──
 
-  /** Nearest object under a canvas pixel. */
+  /** World point → level frame. */
+  toLevel(p: THREE.Vector3): THREE.Vector3 {
+    return p.clone().applyMatrix4(this.levelInv.value);
+  }
+
+  /** Level frame point → world. */
+  toWorld(p: THREE.Vector3): THREE.Vector3 {
+    return p.clone().applyMatrix4(this.levelMat.value);
+  }
+
+  /** Screen position of a level-frame point. */
+  project(p: THREE.Vector3): [number, number] | null {
+    return this.vp.project(this.toWorld(p));
+  }
+
+  /** Ray through a pixel, in the level frame. */
+  ray(px: [number, number]): THREE.Ray {
+    return this.vp.ray(px).applyMatrix4(this.levelInv.value);
+  }
+
+  /** Nearest object of the current level under a canvas pixel. */
   pick(px: [number, number]): { id: string; point: THREE.Vector3 } | null {
     if (!this.scene) return null;
     const hit = this.vp.raycast(px, this.scene.pickables())[0];
-    return hit ? { id: hit.object.userData.id as string, point: hit.point } : null;
+    return hit ? { id: hit.object.userData.id as string, point: this.toLevel(hit.point) } : null;
   }
 
   /**
    * The surface under a pixel: the first face of an object (ignoring
-   * `exclude`), or else the floor. Normal is in world space.
+   * `exclude`), or else the floor.
    */
   surfaceAt(px: [number, number], exclude?: ReadonlySet<string>): { point: THREE.Vector3; normal: THREE.Vector3; id: string | null } | null {
     if (this.scene) {
       const objs = this.scene.pickables().filter((m) => !exclude?.has(m.userData.id));
       const hit = this.vp.raycast(px, objs)[0];
       if (hit?.face) {
-        const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
-        return { point: hit.point.clone(), normal, id: hit.object.userData.id as string };
+        const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).transformDirection(this.levelInv.value);
+        return { point: this.toLevel(hit.point), normal, id: hit.object.userData.id as string };
       }
     }
     const f = this.floorPoint(px);
-    return f ? { point: new THREE.Vector3(...f), normal: new THREE.Vector3(0, 0, 1), id: null } : null;
+    if (!f) return null;
+    return { point: new THREE.Vector3(...f), normal: new THREE.Vector3(0, 0, 1).transformDirection(this.levelInv.value), id: null };
   }
 
-  /** Height of whatever is directly below a world point (floor = 0). */
+  /** Height (level z) of whatever is directly below a level point; floor if nothing. */
   supportBelow(p: THREE.Vector3, exclude?: ReadonlySet<string>): number {
-    if (!this.scene) return 0;
-    const objs = this.scene.pickables().filter((m) => !exclude?.has(m.userData.id));
-    const rc = new THREE.Raycaster(new THREE.Vector3(p.x, p.y, p.z + 0.01), new THREE.Vector3(0, 0, -1));
-    const hit = rc.intersectObjects(objs, false)[0];
-    return hit ? Math.max(0, hit.point.z) : 0;
+    const w = this.toWorld(p);
+    let z = 0;
+    if (this.scene) {
+      const objs = this.scene.pickables().filter((m) => !exclude?.has(m.userData.id));
+      const rc = new THREE.Raycaster(new THREE.Vector3(w.x, w.y, w.z + 0.01), new THREE.Vector3(0, 0, -1));
+      const hit = rc.intersectObjects(objs, false)[0];
+      if (hit) z = Math.max(0, hit.point.z);
+    }
+    return this.toLevel(new THREE.Vector3(w.x, w.y, z)).z;
   }
 
-  /** Point on the floor (z = 0) under a canvas pixel. */
+  /** Point on the world floor (z = 0) under a canvas pixel, in the level frame. */
   floorPoint(px: [number, number]): Vec3 | null {
     const p = this.vp.ray(px).intersectPlane(FLOOR, new THREE.Vector3());
     if (!p || p.distanceTo(this.vp.camera.position) > MAX_FLOOR_DIST) return null;
-    return [p.x, p.y, p.z];
+    return this.toLevel(p).toArray() as Vec3;
   }
 
   // ── View ─────────────────────────────────────────────────
 
   /** Frame all objects (or the grid when empty). */
   fitAll(animate = true): void {
-    const box = new THREE.Box3();
-    if (this.scene) box.setFromObject(this.scene.root);
+    const box = this.scene ? this.scene.allBounds() : new THREE.Box3();
     if (box.isEmpty()) {
       this.vp.fit([0, 0, 0], HOME_RADIUS, animate);
       return;

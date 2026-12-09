@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { effect } from '@preact/signals';
 import type { App } from '../app';
 import { SHAPES } from '../model/shapes';
-import { updateObjects } from '../model/doc';
-import type { ShapeObj } from '../model/types';
+import { mapIds } from '../model/doc';
+import type { Obj, ShapeObj } from '../model/types';
 import { snap } from '../geom/snap';
 import { closestOnLine, extents, localBox, objMatrix, quatFromRot, resize, rotateWorld, worldBox, clean, type Axis } from '../geom/transform';
 import { fmt } from '../ui/expr';
@@ -40,7 +40,7 @@ interface Drag {
   pointerId: number;
   start: [number, number];
   base: ReturnType<App['doc']['peek']>;
-  obj: ShapeObj;
+  obj: Obj;
   moved: boolean;
   /** size / lift: the line being dragged along and the start parameter */
   line?: { p: THREE.Vector3; d: THREE.Vector3; t0: number };
@@ -110,8 +110,8 @@ export class HandlesOverlay {
     });
   }
 
-  private target(): ShapeObj | null {
-    const o = this.app.selectedShape.value;
+  private target(): Obj | null {
+    const o = this.app.selectedObj.value;
     if (!o || o.locked || o.hidden || this.app.toolId.value !== 'select') return null;
     return o;
   }
@@ -137,12 +137,14 @@ export class HandlesOverlay {
     this.layer.style.display = o ? '' : 'none';
     if (!o) return;
     const vp = this.app.vp;
-    const cam = vp.camera.position;
+    const app = this.app;
+    const cam = app.toLevel(vp.camera.position);
+    const project = (p: THREE.Vector3) => app.project(p);
     const m = objMatrix(o);
     const b = localBox(o);
     const w = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(m);
     const center = b.getCenter(new THREE.Vector3()).applyMatrix4(m);
-    const centerPx = vp.project(center);
+    const centerPx = project(center);
     const midZ = (b.min.z + b.max.z) / 2;
     const place = (el: HTMLElement, px: [number, number] | null) => {
       el.style.display = px ? '' : 'none';
@@ -163,19 +165,20 @@ export class HandlesOverlay {
       'y+': w(0, b.max.y, midZ), 'y-': w(0, b.min.y, midZ),
       'z+': w(0, 0, b.max.z),
     };
+    const shape = o.kind === 'group' ? null : o;
     for (const [id, p] of Object.entries(sizeAt)) {
-      const show = facing(p) || this.drag?.def.id === id;
-      place(this.els.get(id)!, show ? vp.project(p) : null);
+      const show = !!shape && (facing(p) || this.drag?.def.id === id);
+      place(this.els.get(id)!, show ? project(p) : null);
     }
 
     // Lift arrow: a fixed screen distance above the top of the world box.
     const wb = worldBox(o);
     const top = new THREE.Vector3(center.x, center.y, wb.max.z);
-    place(this.els.get('lift')!, vp.project(top.clone().setZ(top.z + vp.pixelSize(top) * LIFT_OFFSET_PX)));
+    place(this.els.get('lift')!, project(top.clone().setZ(top.z + vp.pixelSize(app.toWorld(top)) * LIFT_OFFSET_PX)));
 
     // Bottom corners and vertical edges on screen, to keep things apart.
     const corners = [[b.min.x, b.min.y], [b.max.x, b.min.y], [b.max.x, b.max.y], [b.min.x, b.max.y]]
-      .map(([x, y]) => ({ x, y, px: vp.project(w(x, y, b.min.z)) }))
+      .map(([x, y]) => ({ x, y, px: project(w(x, y, b.min.z)) }))
       .filter((c): c is { x: number; y: number; px: [number, number] } => !!c.px);
     // Spin handle: just outside the left-most bottom corner.
     const left = corners.reduce((a, c) => (c.px[0] < a.px[0] ? c : a), corners[0]);
@@ -187,14 +190,14 @@ export class HandlesOverlay {
     const nearX = w(b.min.x, 0, 0).distanceTo(cam) < w(b.max.x, 0, 0).distanceTo(cam) ? b.min.x : b.max.x;
     const right = corners.reduce((a, c) => (c.px[0] > a.px[0] ? c : a), corners[0]);
     const placed: [number, number][] = [];
-    labelsFor(o).forEach((def, i) => {
+    (shape ? labelsFor(shape) : []).forEach((def, i) => {
       const el = this.labels[i];
       if (!el) return;
       let px: [number, number] | null;
-      if (def.edge === 'x') px = outward(vp.project(w(0, nearY, b.min.z)), LABEL_PUSH_PX);
-      else if (def.edge === 'y') px = outward(vp.project(w(nearX, 0, b.min.z)), LABEL_PUSH_PX);
+      if (def.edge === 'x') px = outward(project(w(0, nearY, b.min.z)), LABEL_PUSH_PX);
+      else if (def.edge === 'y') px = outward(project(w(nearX, 0, b.min.z)), LABEL_PUSH_PX);
       else {
-        const e = right && vp.project(w(right.x, right.y, midZ));
+        const e = right && project(w(right.x, right.y, midZ));
         px = e ? [e[0] + LABEL_W / 2 + 10, e[1]] : null;
       }
       // Nudge down past labels already placed.
@@ -205,8 +208,8 @@ export class HandlesOverlay {
       }
       if (px) placed.push(px);
       place(el, px);
-      el.textContent = def.text(o);
-      el.classList.toggle('active', this.drag?.def.axis !== undefined && SHAPES[o.kind].axes[this.drag.def.axis] === def.key);
+      el.textContent = def.text(shape!);
+      el.classList.toggle('active', this.drag?.def.axis !== undefined && SHAPES[shape!.kind].axes[this.drag.def.axis] === def.key);
     });
 
     // Live readout for lift and spin.
@@ -229,10 +232,10 @@ export class HandlesOverlay {
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     const vp = this.app.vp;
     const px = vp.local(e.clientX, e.clientY);
-    const ray = vp.ray(px);
+    const ray = this.app.ray(px);
     const drag: Drag = { def, pointerId: e.pointerId, start: px, base: this.app.doc.value, obj: o, moved: false };
     const m = objMatrix(o);
-    if (def.kind === 'size') {
+    if (def.kind === 'size' && o.kind !== 'group') {
       const dir = new THREE.Vector3().setComponent('xyz'.indexOf(def.axis!), def.side!).applyQuaternion(quatFromRot(o.rot));
       const p = new THREE.Vector3(0, 0, 0).applyMatrix4(m);
       const t0 = closestOnLine(p, dir, ray);
@@ -264,10 +267,10 @@ export class HandlesOverlay {
       this.app.beginGesture();
     }
     const grid = this.app.doc.value.settings.grid;
-    const ray = vp.ray(px);
+    const ray = this.app.ray(px);
     const o = d.obj;
-    let next: ShapeObj | null = null;
-    if (d.def.kind === 'size' && d.line) {
+    let next: Obj | null = null;
+    if (d.def.kind === 'size' && d.line && o.kind !== 'group') {
       const t = closestOnLine(d.line.p, d.line.d, ray);
       if (t === null) return;
       const axis = d.def.axis!;
@@ -290,7 +293,7 @@ export class HandlesOverlay {
     }
     if (next) {
       const n = next;
-      this.app.preview(updateObjects(d.base, [o.id], () => n));
+      this.app.preview(this.app.levelEdit(d.base, (objs) => mapIds(objs, [o.id], () => n)));
     }
   }
 
@@ -307,7 +310,7 @@ export class HandlesOverlay {
     if (cancelled) return;
     // A tap: type the value instead.
     const o = d.obj;
-    if (d.def.kind === 'size') this.editParam(SHAPES[o.kind].axes[d.def.axis!]);
+    if (d.def.kind === 'size') { if (o.kind !== 'group') this.editParam(SHAPES[o.kind].axes[d.def.axis!]); }
     else if (d.def.kind === 'lift') {
       this.app.openKeypad({
         title: 'Height above floor (Z)', value: o.pos[2], unit: 'mm',
@@ -329,7 +332,7 @@ export class HandlesOverlay {
       title: `${SHAPES[o.kind].label} ${def.label.toLowerCase()}`, value: o.params[key], unit: 'mm',
       onOk: (v) => {
         if (v < def.min || v > def.max) return false;
-        this.app.editSelection((x) => ({ ...x, params: { ...x.params, [key]: clean(v) } }));
+        this.app.editShapes((x) => ({ ...x, params: { ...x.params, [key]: clean(v) } }));
       },
     });
   }

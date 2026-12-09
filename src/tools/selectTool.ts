@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import type { App } from '../app';
 import type { PenEvent, Tool } from './tool';
 import { snap } from '../geom/snap';
-import { updateObjects } from '../model/doc';
-import type { Doc, ShapeObj } from '../model/types';
+import { mapIds } from '../model/doc';
+import type { Doc, Obj } from '../model/types';
 import { worldBox, clean } from '../geom/transform';
 
 const DRAG_START_PX = 6;
+/** Two taps on the same group this close together open it for editing. */
+const DOUBLE_TAP_MS = 450;
 /** Faces this close to horizontal count as something to stand on. */
 const UPWARD = 0.7;
 
@@ -23,7 +25,8 @@ export class SelectTool implements Tool {
     ids: string[];
     exclude: Set<string>;
     base: Doc;
-    lead: ShapeObj;
+    lead: Obj;
+    tapId: string;
     /** Lead's bottom height and its lift above its support at the start. */
     bottom: number;
     lift: number;
@@ -31,6 +34,8 @@ export class SelectTool implements Tool {
     offset: [number, number];
     dragging: boolean;
   } | null = null;
+
+  private lastTap: { id: string; t: number } | null = null;
 
   constructor(private app: App) {}
 
@@ -55,15 +60,15 @@ export class SelectTool implements Tool {
     if (!sel.includes(hit.id)) this.app.select([hit.id]);
     const ids = this.app.selection.value.filter((id) => !this.app.isLocked(id));
     const doc = this.app.doc.value;
-    const lead = doc.objects.find((o) => o.id === (ids.includes(hit.id) ? hit.id : ids[0]));
-    if (!lead || lead.kind === 'group') return;
+    const lead = this.app.levelObjs.value.find((o) => o.id === (ids.includes(hit.id) ? hit.id : ids[0]));
+    if (!lead) return;
     const exclude = new Set(ids);
     const s = this.support(e.px, exclude);
     if (!s) return;
     const wb = worldBox(lead);
     const below = this.app.supportBelow(wb.getCenter(new THREE.Vector3()).setZ(wb.min.z), exclude);
     this.press = {
-      px: e.px, ids, exclude, base: doc, lead,
+      px: e.px, ids, exclude, base: doc, lead, tapId: hit.id,
       bottom: wb.min.z, lift: Math.max(0, wb.min.z - below),
       offset: [s.x - lead.pos[0], s.y - lead.pos[1]],
       dragging: false,
@@ -85,14 +90,29 @@ export class SelectTool implements Tool {
     const dx = snap(s.x - p.offset[0], grid) - lead.pos[0];
     const dy = snap(s.y - p.offset[1], grid) - lead.pos[1];
     const dz = s.z + p.lift - p.bottom;
-    this.app.preview(updateObjects(p.base, p.ids, (o) => ({
+    this.app.preview(this.app.levelEdit(p.base, (objs) => mapIds(objs, p.ids, (o) => ({
       ...o, pos: [clean(o.pos[0] + dx), clean(o.pos[1] + dy), clean(o.pos[2] + dz, 4)],
-    })));
+    }))));
   }
 
   up(): void {
-    if (this.press?.dragging) this.app.endGesture();
+    const p = this.press;
     this.press = null;
+    if (!p) return;
+    if (p.dragging) {
+      this.app.endGesture();
+      this.lastTap = null;
+      return;
+    }
+    // Double tap on a group: edit its parts.
+    const now = performance.now();
+    const last = this.lastTap;
+    this.lastTap = { id: p.tapId, t: now };
+    const obj = this.app.levelObjs.value.find((o) => o.id === p.tapId);
+    if (last && last.id === p.tapId && now - last.t < DOUBLE_TAP_MS && obj?.kind === 'group') {
+      this.lastTap = null;
+      this.app.enterGroup(obj.id);
+    }
   }
 
   hover(e: PenEvent): void {

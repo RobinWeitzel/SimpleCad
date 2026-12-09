@@ -1,0 +1,180 @@
+// Solid evaluation: shapes, groups and holes → coloured triangle meshes.
+//
+// Rules:
+//  - A group is the union of its solid children minus the union of its hole
+//    children, in the group's own frame. A group with only holes is the
+//    union of its holes (so it can be used as one big hole).
+//  - At any level, a hole cuts the solid siblings it overlaps.
+//
+// Faces keep the colour of the part they came from; faces made by a cut
+// take the colour of the object being cut. Results are cached by content.
+import * as THREE from 'three';
+import type { Kernel } from './kernel';
+import { SHAPES, normalizeParams } from '../model/shapes';
+import type { Obj } from '../model/types';
+import { objMatrix } from './transform';
+
+type Manifold = ReturnType<Kernel['Manifold']['cube']>;
+type Mat4 = Parameters<Manifold['transform']>[0];
+
+export interface ColoredMesh {
+  /** xyz per vertex */
+  positions: Float32Array;
+  /** 3 vertex indices per triangle */
+  indices: Uint32Array;
+  /** Per triangle: index into `colors`. */
+  triColor: Uint16Array;
+  colors: string[];
+}
+
+const mat = (m: THREE.Matrix4) => m.elements as unknown as Mat4;
+
+/** Geometry-relevant content of an object (no id, name, visibility). */
+export function geometryKey(o: Obj): string {
+  const t = `${o.pos.join(',')}|${o.rot.join(',')}|${o.mode}`;
+  if (o.kind === 'group') return `g(${t}|${o.children.map(geometryKey).join(';')})`;
+  const p = normalizeParams(o.kind, o.params);
+  return `${o.kind}(${t}|${o.color}|${SHAPES[o.kind].params.map((d) => p[d.key]).join(',')})`;
+}
+
+/**
+ * Build an object as a manifold in its own frame. When `paint` is set, each
+ * leaf shape's run id is recorded with its colour.
+ */
+function build(k: Kernel, o: Obj, colors: Map<number, string>, paint: boolean): Manifold {
+  if (o.kind !== 'group') {
+    const raw = SHAPES[o.kind].build(k, normalizeParams(o.kind, o.params));
+    const m = raw.asOriginal();
+    raw.delete();
+    if (paint) colors.set(m.originalID(), o.color);
+    return m;
+  }
+  const place = (c: Obj, paintIt: boolean) => {
+    const local = build(k, c, colors, paintIt);
+    const m = local.transform(mat(objMatrix(c)));
+    local.delete();
+    return m;
+  };
+  const solids = o.children.filter((c) => c.mode === 'solid');
+  const holes = o.children.filter((c) => c.mode === 'hole');
+  if (!solids.length) return unionAll(k, holes.map((c) => place(c, paint)));
+  const body = unionAll(k, solids.map((c) => place(c, paint)));
+  if (!holes.length) return body;
+  const cut = unionAll(k, holes.map((c) => place(c, false)));
+  const out = body.subtract(cut);
+  body.delete();
+  cut.delete();
+  return out;
+}
+
+function unionAll(k: Kernel, parts: Manifold[]): Manifold {
+  if (parts.length === 1) return parts[0];
+  const out = k.Manifold.union(parts);
+  for (const p of parts) p.delete();
+  return out;
+}
+
+/** The first solid leaf's colour: used for faces a cut creates. */
+export function baseColor(o: Obj): string {
+  if (o.kind !== 'group') return o.color;
+  const s = o.children.find((c) => c.mode === 'solid') ?? o.children[0];
+  return s ? baseColor(s) : o.color;
+}
+
+function toMesh(m: Manifold, colors: Map<number, string>, fallback: string): ColoredMesh {
+  const mesh = m.getMesh();
+  const n = mesh.numProp;
+  const count = mesh.vertProperties.length / n;
+  const positions = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    positions[i * 3] = mesh.vertProperties[i * n];
+    positions[i * 3 + 1] = mesh.vertProperties[i * n + 1];
+    positions[i * 3 + 2] = mesh.vertProperties[i * n + 2];
+  }
+  const indices = new Uint32Array(mesh.triVerts);
+  const triColor = new Uint16Array(indices.length / 3);
+  const palette: string[] = [fallback];
+  const runIndex = mesh.runIndex;
+  const runIds = mesh.runOriginalID;
+  if (runIndex && runIds) {
+    for (let r = 0; r < runIds.length; r++) {
+      const c = colors.get(runIds[r]) ?? fallback;
+      let ci = palette.indexOf(c);
+      if (ci < 0) ci = palette.push(c) - 1;
+      triColor.fill(ci, runIndex[r] / 3, runIndex[r + 1] / 3);
+    }
+  }
+  return { positions, indices, triColor, colors: palette };
+}
+
+/**
+ * Mesh of an object in its own frame, cut by the given sibling holes
+ * (in the same parent frame as `o`).
+ */
+export function evaluate(k: Kernel, o: Obj, cutters: Obj[] = []): ColoredMesh {
+  const colors = new Map<number, string>();
+  const paint = o.mode === 'solid';
+  let m = build(k, o, colors, paint);
+  if (cutters.length) {
+    const inv = objMatrix(o).invert();
+    const cut = unionAll(k, cutters.map((h) => {
+      const local = build(k, h, colors, false);
+      const placed = local.transform(mat(inv.clone().multiply(objMatrix(h))));
+      local.delete();
+      return placed;
+    }));
+    const out = m.subtract(cut);
+    m.delete();
+    cut.delete();
+    m = out;
+  }
+  try {
+    return toMesh(m, colors, baseColor(o));
+  } finally {
+    m.delete();
+  }
+}
+
+/** Volume of an evaluated object (for tests and future readouts). */
+export function volumeOf(k: Kernel, o: Obj, cutters: Obj[] = []): number {
+  const colors = new Map<number, string>();
+  const m = build(k, o, colors, false);
+  if (!cutters.length) { const v = m.volume(); m.delete(); return v; }
+  const inv = objMatrix(o).invert();
+  const parts = cutters.map((h) => { const l = build(k, h, colors, false); const p = l.transform(mat(inv.clone().multiply(objMatrix(h)))); l.delete(); return p; });
+  const cut = unionAll(k, parts);
+  const out = m.subtract(cut);
+  const v = out.volume();
+  for (const x of [m, cut, out]) x.delete();
+  return v;
+}
+
+/** Small LRU cache of evaluated meshes keyed by content. */
+export class MeshCache {
+  private map = new Map<string, ColoredMesh>();
+  constructor(private limit = 300) {}
+
+  get(k: Kernel, o: Obj, cutters: Obj[]): { key: string; mesh: ColoredMesh } {
+    const key = geometryKey({ ...o, pos: [0, 0, 0], rot: [0, 0, 0] }) +
+      (cutters.length ? '-' + cutters.map((h) => geometryKey(relative(o, h))).join(';') : '');
+    let mesh = this.map.get(key);
+    if (mesh) {
+      this.map.delete(key);
+    } else {
+      mesh = evaluate(k, { ...o }, cutters);
+    }
+    this.map.set(key, mesh);
+    if (this.map.size > this.limit) this.map.delete(this.map.keys().next().value!);
+    return { key, mesh };
+  }
+}
+
+/** A cutter's placement relative to the object it cuts (for cache keys). */
+function relative(o: Obj, h: Obj): Obj {
+  const m = objMatrix(o).invert().multiply(objMatrix(h));
+  const p = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  m.decompose(p, q, new THREE.Vector3());
+  const r = (v: number) => Math.round(v * 1e4) / 1e4;
+  return { ...h, pos: [r(p.x), r(p.y), r(p.z)], rot: [r(q.x), r(q.y), r(q.z)] };
+}

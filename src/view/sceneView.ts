@@ -1,58 +1,81 @@
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Kernel } from '../geom/kernel';
-import { buildShapeMesh, shapeKey } from '../geom/meshes';
-import type { Doc, Obj, ShapeObj } from '../model/types';
+import { MeshCache, geometryKey, type ColoredMesh } from '../geom/evaluate';
+import { worldBox } from '../geom/transform';
+import { levelMatrix, levelObjects } from '../model/doc';
+import type { Doc, Obj } from '../model/types';
 
 const CREASE = (30 * Math.PI) / 180;
-const EDGE_COLOR = 0x2b3442;
-const SELECT_COLOR = 0x2563eb;
 const DEG = Math.PI / 180;
 
-interface ShapeGeo { mesh: THREE.BufferGeometry; edges: THREE.BufferGeometry }
+interface Geo { mesh: THREE.BufferGeometry; edges: THREE.BufferGeometry; users: number }
 
 interface Node {
   obj: Obj;
   root: THREE.Group;
   mesh: THREE.Mesh;
   edges: THREE.LineSegments;
-  geoKey: string;
+  key: string;
 }
 
 /**
- * Keeps three.js objects in step with the document. Geometry is cached by
- * shape parameters; transforms are applied on the object, so moving never
- * rebuilds geometry.
+ * Keeps three.js objects in step with the document.
+ *
+ * Objects of the level being edited (the top level, or the inside of a
+ * group) are separate, pickable nodes; holes among them cut the solids they
+ * overlap and are drawn as translucent ghosts. While editing inside a group
+ * everything else is drawn faded and can't be picked.
  */
 export class SceneView {
   readonly root = new THREE.Group();
+  private level = new THREE.Group();
+  private context = new THREE.Group();
   private nodes = new Map<string, Node>();
-  private geos = new Map<string, ShapeGeo>();
-  private edgeMat = new THREE.LineBasicMaterial({ color: EDGE_COLOR });
-  private edgeSelMat = new THREE.LineBasicMaterial({ color: SELECT_COLOR });
+  private geos = new Map<string, Geo>();
+  private cache = new MeshCache();
   private selection = new Set<string>();
   private hover: string | null = null;
+  private showHoles = true;
+  private contextKey = '';
+
+  private edgeMat = new THREE.LineBasicMaterial({ color: 0x2b3442 });
+  private edgeSelMat = new THREE.LineBasicMaterial({ color: 0x2563eb });
+  private holeEdgeMat = new THREE.LineBasicMaterial({ color: 0x6b7280, transparent: true, opacity: 0.7 });
+  private ghostMat = new THREE.MeshStandardMaterial({ color: 0xc7ccd4, transparent: true, opacity: 0.35, depthWrite: false });
+  private ghostEdgeMat = new THREE.LineBasicMaterial({ color: 0x9aa3b0, transparent: true, opacity: 0.4 });
 
   constructor(private kernel: Kernel) {
     this.root.name = 'objects';
+    this.level.matrixAutoUpdate = false;
+    this.root.add(this.context, this.level);
   }
 
-  sync(doc: Doc): void {
+  sync(doc: Doc, path: string[]): void {
+    const objs = levelObjects(doc, path) ?? [];
+    this.level.matrix.copy(levelMatrix(doc, path));
+    this.level.matrixWorldNeedsUpdate = true;
+    this.showHoles = doc.settings.showHoles;
+
     const seen = new Set<string>();
-    for (const o of doc.objects) {
+    const holes = objs.filter((o) => o.mode === 'hole' && !o.hidden);
+    for (const o of objs) {
       seen.add(o.id);
-      if (o.kind === 'group') continue; // groups arrive in M3
+      const cutters = o.mode === 'solid' ? overlapping(o, holes) : [];
+      const { key, mesh } = this.cache.get(this.kernel, o, cutters);
       const n = this.nodes.get(o.id);
-      if (!n) this.create(o);
-      else if (n.obj !== o) this.update(n, o);
+      if (!n) this.create(o, key, mesh);
+      else if (n.obj !== o || n.key !== key) this.update(n, o, key, mesh);
     }
     for (const [id, n] of this.nodes) {
       if (!seen.has(id)) {
-        this.root.remove(n.root);
+        this.level.remove(n.root);
         (n.mesh.material as THREE.Material).dispose();
+        this.release(n.key);
         this.nodes.delete(id);
       }
     }
+    this.syncContext(doc, path);
     this.restyle();
   }
 
@@ -67,49 +90,68 @@ export class SceneView {
     this.restyle();
   }
 
-  /** World bounding box of the given objects. */
+  /** World bounding box of the given objects of the current level. */
   bounds(ids: Iterable<string>): THREE.Box3 {
     const box = new THREE.Box3();
     for (const id of ids) {
       const n = this.nodes.get(id);
-      if (n) box.expandByObject(n.mesh);
+      if (n?.mesh.geometry.attributes.position?.count) box.expandByObject(n.mesh);
     }
     return box;
   }
 
-  /** Meshes to raycast against, each with userData.id. */
-  pickables(): THREE.Object3D[] {
-    return [...this.nodes.values()].filter((n) => n.root.visible).map((n) => n.mesh);
+  /** Bounds of everything shown. */
+  allBounds(): THREE.Box3 {
+    return new THREE.Box3().setFromObject(this.root);
   }
 
-  private create(o: ShapeObj) {
-    const root = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial({
-      color: o.color, roughness: 0.65, metalness: 0.05,
+  /** Meshes to raycast against, each with userData.id. */
+  pickables(): THREE.Object3D[] {
+    return [...this.nodes.values()].filter((n) => n.root.visible && n.mesh.visible).map((n) => n.mesh);
+  }
+
+  // ── Nodes ────────────────────────────────────────────────
+
+  private material(o: Obj): THREE.MeshStandardMaterial {
+    if (o.mode === 'hole') {
+      return new THREE.MeshStandardMaterial({
+        color: 0x9ca3af, transparent: true, opacity: 0.28, depthWrite: false, roughness: 0.9,
+      });
+    }
+    return new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.65, metalness: 0.05,
       polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
     });
-    const key = shapeKey(o.kind, o.params);
-    const g = this.geometry(o, key);
-    const mesh = new THREE.Mesh(g.mesh, mat);
-    mesh.userData.id = o.id;
+  }
+
+  private create(o: Obj, key: string, mesh: ColoredMesh) {
+    const root = new THREE.Group();
+    const g = this.acquire(key, mesh);
+    const m = new THREE.Mesh(g.mesh, this.material(o));
+    m.userData.id = o.id;
+    m.userData.mode = o.mode;
     const edges = new THREE.LineSegments(g.edges, this.edgeMat);
-    edges.raycast = () => {}; // never pick edges
-    root.add(mesh, edges);
-    this.root.add(root);
-    const n: Node = { obj: o, root, mesh, edges, geoKey: key };
+    edges.raycast = () => {};
+    root.add(m, edges);
+    this.level.add(root);
+    const n: Node = { obj: o, root, mesh: m, edges, key };
     this.nodes.set(o.id, n);
     this.applyTransform(n, o);
   }
 
-  private update(n: Node, o: ShapeObj) {
-    const key = shapeKey(o.kind, o.params);
-    if (key !== n.geoKey) {
-      const g = this.geometry(o, key);
+  private update(n: Node, o: Obj, key: string, mesh: ColoredMesh) {
+    if (key !== n.key) {
+      const g = this.acquire(key, mesh);
+      this.release(n.key);
       n.mesh.geometry = g.mesh;
       n.edges.geometry = g.edges;
-      n.geoKey = key;
+      n.key = key;
     }
-    (n.mesh.material as THREE.MeshStandardMaterial).color.set(o.color);
+    if (n.mesh.userData.mode !== o.mode) {
+      (n.mesh.material as THREE.Material).dispose();
+      n.mesh.material = this.material(o);
+      n.mesh.userData.mode = o.mode;
+    }
     n.obj = o;
     this.applyTransform(n, o);
   }
@@ -120,30 +162,134 @@ export class SceneView {
     n.root.visible = !o.hidden;
   }
 
-  private geometry(o: ShapeObj, key: string): ShapeGeo {
+  // ── Faded context while editing inside a group ───────────
+
+  private syncContext(doc: Doc, path: string[]) {
+    // Rebuild only when the outside actually changed.
+    const key = path.length ? path.join('/') + '#' + outsideKey(doc, path) : '';
+    if (key === this.contextKey) return;
+    this.contextKey = key;
+    for (const c of [...this.context.children]) {
+      this.context.remove(c);
+      this.release(c.userData.key as string);
+    }
+    for (let d = 0; d < path.length; d++) {
+      const objs = levelObjects(doc, path.slice(0, d)) ?? [];
+      const m = levelMatrix(doc, path.slice(0, d));
+      const holes = objs.filter((o) => o.mode === 'hole' && !o.hidden && o.id !== path[d]);
+      for (const o of objs) {
+        if (o.id === path[d] || o.hidden || o.mode === 'hole') continue;
+        const { key: k, mesh } = this.cache.get(this.kernel, o, overlapping(o, holes));
+        const g = this.acquire(k, mesh);
+        const root = new THREE.Group();
+        root.userData.key = k;
+        root.matrixAutoUpdate = false;
+        const om = new THREE.Matrix4().compose(
+          new THREE.Vector3(...o.pos),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rot[0] * DEG, o.rot[1] * DEG, o.rot[2] * DEG, 'XYZ')),
+          new THREE.Vector3(1, 1, 1),
+        );
+        root.matrix.copy(m.clone().multiply(om));
+        const gm = new THREE.Mesh(g.mesh, this.ghostMat);
+        gm.raycast = () => {};
+        const ge = new THREE.LineSegments(g.edges, this.ghostEdgeMat);
+        ge.raycast = () => {};
+        root.add(gm, ge);
+        this.context.add(root);
+      }
+    }
+  }
+
+  // ── Geometry, shared by content key ──────────────────────
+
+  private acquire(key: string, mesh: ColoredMesh): Geo {
     let g = this.geos.get(key);
     if (!g) {
-      const raw = buildShapeMesh(this.kernel, o.kind, o.params);
-      const indexed = new THREE.BufferGeometry();
-      indexed.setAttribute('position', new THREE.BufferAttribute(raw.positions, 3));
-      indexed.setIndex(new THREE.BufferAttribute(raw.indices, 1));
-      const mesh = toCreasedNormals(indexed, CREASE);
-      mesh.computeBoundingBox();
-      mesh.computeBoundingSphere();
-      g = { mesh, edges: new THREE.EdgesGeometry(indexed, 30) };
-      indexed.dispose();
+      g = { ...toGeometry(mesh), users: 0 };
       this.geos.set(key, g);
     }
+    g.users++;
     return g;
+  }
+
+  private release(key: string) {
+    const g = this.geos.get(key);
+    if (!g) return;
+    if (--g.users <= 0) {
+      g.mesh.dispose();
+      g.edges.dispose();
+      this.geos.delete(key);
+    }
   }
 
   private restyle() {
     for (const [id, n] of this.nodes) {
       const sel = this.selection.has(id);
-      n.edges.material = sel ? this.edgeSelMat : this.edgeMat;
+      const hole = n.obj.mode === 'hole';
+      n.edges.material = sel ? this.edgeSelMat : hole ? this.holeEdgeMat : this.edgeMat;
+      n.mesh.visible = !hole || this.showHoles || sel;
+      n.edges.visible = n.mesh.visible;
       const m = n.mesh.material as THREE.MeshStandardMaterial;
-      m.emissive.set(sel ? 0x1d4ed8 : 0xffffff);
-      m.emissiveIntensity = sel ? 0.25 : id === this.hover ? 0.12 : 0;
+      if (hole) {
+        m.opacity = sel ? 0.45 : id === this.hover ? 0.38 : 0.28;
+        m.color.set(sel ? 0x7c93c9 : 0x9ca3af);
+        continue;
+      }
+      // Lighten rather than tint, so colours stay true.
+      m.emissive.set(0xffffff);
+      m.emissiveIntensity = sel ? 0.14 : id === this.hover ? 0.08 : 0;
     }
   }
+}
+
+/** Holes whose bounds overlap an object's bounds. */
+function overlapping(o: Obj, holes: Obj[]): Obj[] {
+  if (!holes.length) return [];
+  const b = worldBox(o);
+  return holes.filter((h) => h !== o && worldBox(h).intersectsBox(b));
+}
+
+/** Identity of everything outside the edited group, for change detection. */
+function outsideKey(doc: Doc, path: string[]): string {
+  const parts: string[] = [];
+  for (let d = 0; d < path.length; d++) {
+    const objs = levelObjects(doc, path.slice(0, d)) ?? [];
+    for (const o of objs) parts.push(o.id === path[d] ? `[${o.pos}|${o.rot}]` : o.hidden ? '' : geometryKey(o));
+  }
+  return parts.join(';');
+}
+
+function toGeometry(m: ColoredMesh): { mesh: THREE.BufferGeometry; edges: THREE.BufferGeometry } {
+  const indexed = new THREE.BufferGeometry();
+  indexed.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+  indexed.setIndex(new THREE.BufferAttribute(m.indices, 1));
+
+  // Non-indexed copy with a colour per triangle.
+  const triCount = m.indices.length / 3;
+  const pos = new Float32Array(triCount * 9);
+  const col = new Float32Array(triCount * 9);
+  // THREE.Color already converts the sRGB hex to linear.
+  const palette = m.colors.map((c) => new THREE.Color(c));
+  for (let t = 0; t < triCount; t++) {
+    const c = palette[m.triColor[t]] ?? palette[0];
+    for (let v = 0; v < 3; v++) {
+      const i = m.indices[t * 3 + v];
+      const o = t * 9 + v * 3;
+      pos[o] = m.positions[i * 3];
+      pos[o + 1] = m.positions[i * 3 + 1];
+      pos[o + 2] = m.positions[i * 3 + 2];
+      col[o] = c.r;
+      col[o + 1] = c.g;
+      col[o + 2] = c.b;
+    }
+  }
+  const flat = new THREE.BufferGeometry();
+  flat.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  flat.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const mesh = toCreasedNormals(flat, CREASE);
+  mesh.computeBoundingBox();
+  mesh.computeBoundingSphere();
+  const edges = new THREE.EdgesGeometry(indexed, 30);
+  indexed.dispose();
+  return { mesh, edges };
 }
