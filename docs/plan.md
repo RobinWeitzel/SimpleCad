@@ -81,8 +81,11 @@ handle for height, corner handles for proportional sizing on Shift / with the
 **Tap any label or handle → keypad** to type an exact value (as in
 3dsketcher). The properties panel shows every parameter as a number field too.
 
-**Rotating**: three arc handles (one per axis), snapping to 15°; tap the arc
-for a keypad. Quick buttons: rotate 90° about X/Y/Z.
+**Rotating**: a turn handle spins about the vertical, snapping to 15°; tap it
+for a keypad. "Turn 90°" buttons about X/Y/Z tip objects over (about their
+centre, staying on the floor); exact angles in the properties panel.
+(Changed from three arc handles during M2: one handle is far less cluttered
+on small objects and on a tablet.)
 
 **Other actions** (context bar shown next to the selection): Duplicate
 (places the copy offset, repeat continues the offset), Mirror X/Y/Z, Solid ⇄
@@ -285,8 +288,8 @@ Each milestone ends with something usable on the live site.
 |---|---|---|
 | M0 | Repo setup: Vite/TS, lint, tests, CI, Pages deploy of an empty viewport | Live URL shows a grid you can orbit on mouse and tablet |
 | M1 | Box/cylinder/sphere, place on floor, select, drag-move with grid snap, delete, undo/redo, autosave | You can block out a simple object and it survives a reload |
-| M2 | Resize/lift/rotate handles, live labels, keypad, properties panel, place on faces, duplicate, mirror, colours | Objects can be sized exactly and stacked on each other |
-| M3 | Holes, groups (enter/leave), boolean evaluation with cache, align | A box with a hole in it, grouped and moved as one |
+| M2 | Resize/lift/rotate handles, live labels, keypad, properties panel, place on faces, duplicate, colours, snap setting | Objects can be sized exactly and stacked on each other |
+| M3 | Holes, groups (enter/leave), boolean evaluation with cache, align, mirror (moved from M2: it only matters once groups or asymmetric shapes exist) | A box with a hole in it, grouped and moved as one |
 | M4 | Save/open file, STL + 3MF export, PNG, PWA install | A model goes from tablet to slicer |
 | M5 | Remaining shapes (tube, cone, wedge, prism, torus, box radius), measure, multi-select polish, tablet tuning pass | v1 feature list complete |
 

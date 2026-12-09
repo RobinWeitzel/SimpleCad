@@ -1,36 +1,54 @@
+import * as THREE from 'three';
 import type { App } from '../app';
 import type { PenEvent, Tool } from './tool';
 import type { ShapeKind } from '../model/types';
 import { addObjects, makeShape, nextColor } from '../model/doc';
 import { snap } from '../geom/snap';
+import { clean, rotForNormal } from '../geom/transform';
 import type { Vec3 } from '../geom/vec';
 
+/** Snap the in-plane coordinates of a point on an axis-aligned face. */
+export function snapOnFace(p: Vec3, n: Vec3, grid: number): Vec3 {
+  const out = [...p] as Vec3;
+  const axis = n.findIndex((c) => Math.abs(c) > 0.999);
+  for (let i = 0; i < 3; i++) {
+    if (axis === -1) out[i] = clean(p[i], 3);
+    else if (i !== axis) out[i] = snap(p[i], grid);
+    else out[i] = clean(p[i], 3);
+  }
+  return out;
+}
+
 /**
- * Places a new shape. A ghost follows the pointer over the floor (snapped to
- * the grid); releasing or tapping on the canvas drops it there.
+ * Places a new shape. A ghost follows the pointer and stands on the surface
+ * under it — the floor or any face of another object, turned to face out.
+ * Releasing or tapping on the canvas drops it there.
  *
  * Started either by tapping a library button (then tap the canvas) or by
  * dragging from the button straight onto the canvas.
  */
 export class PlaceTool implements Tool {
   readonly id = 'place';
-  private id_: string;
+  private id_ = '';
   private color: string;
   private base;
 
   constructor(private app: App, readonly kind: ShapeKind) {
     this.base = app.doc.value;
     this.color = nextColor(this.base);
-    this.id_ = '';
     app.beginGesture();
   }
 
-  /** Where the shape would land for a canvas pixel, or null (off the floor). */
-  private spot(px: [number, number]): Vec3 | null {
-    const p = this.app.floorPoint(px);
-    if (!p) return null;
-    const g = this.app.doc.value.settings.grid;
-    return [snap(p[0], g), snap(p[1], g), 0];
+  /** Where the shape would land for a canvas pixel, or null. */
+  private spot(px: [number, number]): { pos: Vec3; rot: Vec3 } | null {
+    const s = this.app.surfaceAt(px, new Set([this.id_])); // not the ghost itself
+    if (!s) return null;
+    const n = s.normal.toArray() as Vec3;
+    const upright = s.normal.dot(new THREE.Vector3(0, 0, 1)) > 0.999;
+    return {
+      pos: snapOnFace(s.point.toArray() as Vec3, n, this.app.doc.value.settings.grid),
+      rot: upright ? [0, 0, 0] : rotForNormal(n),
+    };
   }
 
   /** Move the ghost; null removes it. */
@@ -40,13 +58,14 @@ export class PlaceTool implements Tool {
       this.app.preview(this.base);
       return;
     }
-    const shape = makeShape(this.kind, at, this.color);
+    const shape = makeShape(this.kind, at.pos, this.color);
+    shape.rot = at.rot;
     if (this.id_) shape.id = this.id_;
     this.id_ = shape.id;
     this.app.preview(addObjects(this.base, [shape]));
   }
 
-  /** Drop the ghost if it is on the floor. Returns whether it was placed. */
+  /** Drop the ghost if it is on a surface. Returns whether it was placed. */
   commit(px: [number, number]): boolean {
     this.showAt(px);
     if (this.app.doc.value === this.base) return false;

@@ -3,28 +3,43 @@ import type { App } from '../app';
 import type { PenEvent, Tool } from './tool';
 import { snap } from '../geom/snap';
 import { updateObjects } from '../model/doc';
-import type { Doc } from '../model/types';
-import type { Vec3 } from '../geom/vec';
+import type { Doc, ShapeObj } from '../model/types';
+import { worldBox, clean } from '../geom/transform';
 
 const DRAG_START_PX = 6;
+/** Faces this close to horizontal count as something to stand on. */
+const UPWARD = 0.7;
 
 /**
  * Tap an object to select it (Shift/Ctrl adds or removes), tap empty space
- * to clear. Drag a selected object to slide the selection horizontally;
- * the first object's position snaps to the grid and the rest follow.
+ * to clear. Drag a selected object to slide the selection over the floor and
+ * the tops of other objects: it rests on whatever top face is under the
+ * pointer, keeping any height it was lifted by. X/Y snap to the grid.
  */
 export class SelectTool implements Tool {
   readonly id = 'select';
   private press: {
     px: [number, number];
-    plane: THREE.Plane;
-    start: THREE.Vector3;
     ids: string[];
+    exclude: Set<string>;
     base: Doc;
+    lead: ShapeObj;
+    /** Lead's bottom height and its lift above its support at the start. */
+    bottom: number;
+    lift: number;
+    /** Pointer surface point minus lead position, in X/Y. */
+    offset: [number, number];
     dragging: boolean;
   } | null = null;
 
   constructor(private app: App) {}
+
+  /** Upward-facing surface under the pointer (ignoring the dragged objects). */
+  private support(px: [number, number], exclude: Set<string>): THREE.Vector3 | null {
+    const s = this.app.surfaceAt(px, exclude);
+    if (!s || s.normal.z < UPWARD) return null;
+    return s.point;
+  }
 
   down(e: PenEvent): void {
     const hit = this.app.pick(e.px);
@@ -39,9 +54,20 @@ export class SelectTool implements Tool {
     }
     if (!sel.includes(hit.id)) this.app.select([hit.id]);
     const ids = this.app.selection.value.filter((id) => !this.app.isLocked(id));
-    if (!ids.length) return;
-    const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -hit.point.z);
-    this.press = { px: e.px, plane, start: hit.point.clone(), ids, base: this.app.doc.value, dragging: false };
+    const doc = this.app.doc.value;
+    const lead = doc.objects.find((o) => o.id === (ids.includes(hit.id) ? hit.id : ids[0]));
+    if (!lead || lead.kind === 'group') return;
+    const exclude = new Set(ids);
+    const s = this.support(e.px, exclude);
+    if (!s) return;
+    const wb = worldBox(lead);
+    const below = this.app.supportBelow(wb.getCenter(new THREE.Vector3()).setZ(wb.min.z), exclude);
+    this.press = {
+      px: e.px, ids, exclude, base: doc, lead,
+      bottom: wb.min.z, lift: Math.max(0, wb.min.z - below),
+      offset: [s.x - lead.pos[0], s.y - lead.pos[1]],
+      dragging: false,
+    };
   }
 
   move(e: PenEvent): void {
@@ -52,18 +78,16 @@ export class SelectTool implements Tool {
       p.dragging = true;
       this.app.beginGesture();
     }
-    const at = this.app.vp.ray(e.px).intersectPlane(p.plane, new THREE.Vector3());
-    if (!at) return;
-    const lead = p.base.objects.find((o) => o.id === p.ids[0])!;
+    const s = this.support(e.px, p.exclude);
+    if (!s) return; // over a wall: stay put until a top face or the floor
     const grid = this.app.doc.value.settings.grid;
-    const target: Vec3 = [
-      snap(lead.pos[0] + at.x - p.start.x, grid),
-      snap(lead.pos[1] + at.y - p.start.y, grid),
-      lead.pos[2],
-    ];
-    const dx = target[0] - lead.pos[0];
-    const dy = target[1] - lead.pos[1];
-    this.app.preview(updateObjects(p.base, p.ids, (o) => ({ ...o, pos: [o.pos[0] + dx, o.pos[1] + dy, o.pos[2]] })));
+    const lead = p.lead;
+    const dx = snap(s.x - p.offset[0], grid) - lead.pos[0];
+    const dy = snap(s.y - p.offset[1], grid) - lead.pos[1];
+    const dz = s.z + p.lift - p.bottom;
+    this.app.preview(updateObjects(p.base, p.ids, (o) => ({
+      ...o, pos: [clean(o.pos[0] + dx), clean(o.pos[1] + dy), clean(o.pos[2] + dz, 4)],
+    })));
   }
 
   up(): void {

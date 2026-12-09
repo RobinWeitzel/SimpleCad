@@ -16,6 +16,11 @@ export interface ShapeDef {
   kind: ShapeKind;
   label: string;
   params: ParamDef[];
+  /**
+   * Which parameter sets the extent along each local axis. All shapes are
+   * centred in X/Y and stand on z = 0, so the extents give the local box.
+   */
+  axes: { x: string; y: string; z: string };
   /** Build the solid in local coordinates. Caller owns (deletes) the result. */
   build(k: Kernel, p: Record<string, number>): ReturnType<Kernel['Manifold']['cube']>;
 }
@@ -30,18 +35,21 @@ export const SHAPES: Record<ShapeKind, ShapeDef> = {
     kind: 'box',
     label: 'Box',
     params: [size('w', 'Width', 20), size('d', 'Depth', 20), size('h', 'Height', 20)],
+    axes: { x: 'w', y: 'd', z: 'h' },
     build: (k, p) => k.Manifold.cube([p.w, p.d, p.h], false).translate([-p.w / 2, -p.d / 2, 0]),
   },
   cylinder: {
     kind: 'cylinder',
     label: 'Cylinder',
     params: [size('dia', 'Diameter', 20), size('h', 'Height', 20)],
+    axes: { x: 'dia', y: 'dia', z: 'h' },
     build: (k, p) => k.Manifold.cylinder(p.h, p.dia / 2, p.dia / 2, CIRCLE_SEGMENTS, false),
   },
   sphere: {
     kind: 'sphere',
     label: 'Sphere',
     params: [size('dia', 'Diameter', 20)],
+    axes: { x: 'dia', y: 'dia', z: 'dia' },
     build: (k, p) => k.Manifold.sphere(p.dia / 2, CIRCLE_SEGMENTS).translate([0, 0, p.dia / 2]),
   },
 };

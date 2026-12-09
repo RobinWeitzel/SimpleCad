@@ -26,6 +26,7 @@ export class Viewport {
   private anim: { t0: number; fromPos: THREE.Vector3; toPos: THREE.Vector3; fromT: THREE.Vector3; toT: THREE.Vector3 } | null = null;
   private ro: ResizeObserver;
   private raycaster = new THREE.Raycaster();
+  private frameCbs: (() => void)[] = [];
 
   constructor(readonly container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -63,6 +64,26 @@ export class Viewport {
 
   get canvas(): HTMLCanvasElement {
     return this.renderer.domElement;
+  }
+
+  /** Run a callback every frame, after the camera has moved. */
+  onFrame(cb: () => void): void {
+    this.frameCbs.push(cb);
+  }
+
+  /** World point → canvas-local CSS pixels; null if behind the camera. */
+  project(p: THREE.Vector3): [number, number] | null {
+    const v = p.clone().project(this.camera);
+    if (v.z > 1) return null;
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h];
+  }
+
+  /** World size of one CSS pixel at a point. */
+  pixelSize(p: THREE.Vector3): number {
+    const d = p.distanceTo(this.camera.position);
+    return (2 * d * Math.tan((this.camera.fov * Math.PI) / 360)) / Math.max(1, this.canvas.clientHeight);
   }
 
   /** Client (page) coordinates → canvas-local CSS pixels. */
@@ -149,6 +170,7 @@ export class Viewport {
       if (k >= 1) this.anim = null;
     }
     this.controls.update();
+    for (const cb of this.frameCbs) cb();
     this.renderer.render(this.scene, this.camera);
   }
 }

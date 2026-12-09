@@ -2,16 +2,26 @@ import * as THREE from 'three';
 import { batch, computed, effect, signal } from '@preact/signals';
 import { HOME_RADIUS, Viewport } from './view/viewport';
 import { SceneView } from './view/sceneView';
+import { HandlesOverlay } from './view/handles';
 import { loadKernel, type Kernel } from './geom/kernel';
 import type { Vec3 } from './geom/vec';
 import { History } from './model/history';
-import { emptyDoc, type Doc, type ShapeKind } from './model/types';
-import { duplicate, findObj, removeObjects } from './model/doc';
+import { emptyDoc, type Doc, type ShapeKind, type ShapeObj } from './model/types';
+import { duplicate, findObj, removeObjects, updateObjects } from './model/doc';
+import { rotateWorld, type Axis } from './geom/transform';
 import { InputRouter } from './input/router';
 import { SelectTool } from './tools/selectTool';
 import { PlaceTool } from './tools/placeTool';
 import type { Tool } from './tools/tool';
 import { Autosave, loadAutosave } from './io/storage';
+
+export interface KeypadRequest {
+  title: string;
+  value: number;
+  unit: string;
+  /** Called with the typed value; return false to keep the keypad open. */
+  onOk(v: number): boolean | void;
+}
 
 const FLOOR = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
 /** Beyond this the floor is too close to the horizon to place on. */
@@ -26,6 +36,15 @@ export class App {
   readonly toolId = signal<string>('select');
   /** Shape being placed, for highlighting its library button. */
   readonly placing = signal<ShapeKind | null>(null);
+  /** Open keypad, if any. */
+  readonly keypad = signal<KeypadRequest | null>(null);
+  /** The selected shape when exactly one shape is selected. */
+  readonly selectedShape = computed<ShapeObj | null>(() => {
+    const ids = this.selection.value;
+    if (ids.length !== 1) return null;
+    const o = findObj(this.doc.value, ids[0]);
+    return o && o.kind !== 'group' ? o : null;
+  });
   private historyVersion = signal(0);
   readonly canUndo = computed(() => (this.historyVersion.value, this.history.canUndo));
   readonly canRedo = computed(() => (this.historyVersion.value, this.history.canRedo));
@@ -67,6 +86,7 @@ export class App {
       if (first) { first = false; return; }
       if (!this.gestureBase) this.autosave.schedule(d);
     });
+    new HandlesOverlay(this);
     this.status.value = 'ready';
     if (saved?.objects.length) this.fitAll(false);
   }
@@ -159,7 +179,31 @@ export class App {
     this.select(r.ids);
   }
 
+  /** Apply a change to every selected shape as one undo step. */
+  editSelection(fn: (o: ShapeObj) => ShapeObj): void {
+    if (!this.selection.value.length) return;
+    this.commit(updateObjects(this.doc.value, this.selection.value, (o) => (o.kind === 'group' || o.locked ? o : fn(o))));
+  }
+
+  rotateSelection(axis: Axis, deg: number): void {
+    this.editSelection((o) => rotateWorld(o, axis, deg));
+  }
+
+  /** Grid snap step in mm; 0 turns snapping off. Not an undo step. */
+  setGrid(step: number): void {
+    const d = this.doc.value;
+    this.doc.value = { ...d, settings: { ...d.settings, grid: step } };
+  }
+
+  openKeypad(req: KeypadRequest): void {
+    this.keypad.value = req;
+  }
+
   escape(): void {
+    if (this.keypad.value) {
+      this.keypad.value = null;
+      return;
+    }
     if (this.tool !== this.selectTool) {
       this.tool.cancel();
       this.setTool(this.selectTool);
@@ -231,6 +275,32 @@ export class App {
     if (!this.scene) return null;
     const hit = this.vp.raycast(px, this.scene.pickables())[0];
     return hit ? { id: hit.object.userData.id as string, point: hit.point } : null;
+  }
+
+  /**
+   * The surface under a pixel: the first face of an object (ignoring
+   * `exclude`), or else the floor. Normal is in world space.
+   */
+  surfaceAt(px: [number, number], exclude?: ReadonlySet<string>): { point: THREE.Vector3; normal: THREE.Vector3; id: string | null } | null {
+    if (this.scene) {
+      const objs = this.scene.pickables().filter((m) => !exclude?.has(m.userData.id));
+      const hit = this.vp.raycast(px, objs)[0];
+      if (hit?.face) {
+        const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+        return { point: hit.point.clone(), normal, id: hit.object.userData.id as string };
+      }
+    }
+    const f = this.floorPoint(px);
+    return f ? { point: new THREE.Vector3(...f), normal: new THREE.Vector3(0, 0, 1), id: null } : null;
+  }
+
+  /** Height of whatever is directly below a world point (floor = 0). */
+  supportBelow(p: THREE.Vector3, exclude?: ReadonlySet<string>): number {
+    if (!this.scene) return 0;
+    const objs = this.scene.pickables().filter((m) => !exclude?.has(m.userData.id));
+    const rc = new THREE.Raycaster(new THREE.Vector3(p.x, p.y, p.z + 0.01), new THREE.Vector3(0, 0, -1));
+    const hit = rc.intersectObjects(objs, false)[0];
+    return hit ? Math.max(0, hit.point.z) : 0;
   }
 
   /** Point on the floor (z = 0) under a canvas pixel. */

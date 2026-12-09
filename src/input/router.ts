@@ -111,6 +111,7 @@ export class InputRouter {
   }
 
   private onKey(e: KeyboardEvent) {
+    if (this.app.keypad.value) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     const mod = e.ctrlKey || e.metaKey;

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { Box, Circle, Copy, Cylinder, Maximize, PanelRight, PanelTop, Redo2, Square, Trash2, Undo2, X } from 'lucide-preact';
+import { Box, Circle, Copy, Cylinder, Magnet, Maximize, PanelRight, PanelTop, Redo2, Square, Trash2, Undo2, X } from 'lucide-preact';
 import { App as Controller } from '../app';
 import type { ShapeKind } from '../model/types';
 import { SHAPES } from '../model/shapes';
+import { Keypad } from './Keypad';
+import { Properties } from './Properties';
 
 function Button(props: {
   label: string; onClick?: () => void; onPointerDown?: (e: PointerEvent) => void;
@@ -22,6 +24,18 @@ function Button(props: {
       {props.children}
       {!props.hideLabel && <span>{props.label}</span>}
     </button>
+  );
+}
+
+const SNAP_STEPS = [1, 5, 10, 0];
+
+function SnapButton({ app }: { app: Controller }) {
+  const g = app.doc.value.settings.grid;
+  const next = SNAP_STEPS[(SNAP_STEPS.indexOf(g) + 1) % SNAP_STEPS.length] ?? 5;
+  return (
+    <Button label={g ? `Snap ${g} mm` : 'Snap off'} active={g > 0} onClick={() => app.setGrid(next)}>
+      <Magnet size={20} />
+    </Button>
   );
 }
 
@@ -87,6 +101,7 @@ export function App() {
               <Button label="Undo" disabled={!app.canUndo.value} onClick={() => app.undo()}><Undo2 size={20} /></Button>
               <Button label="Redo" disabled={!app.canRedo.value} onClick={() => app.redo()}><Redo2 size={20} /></Button>
             </div>
+            <div class="group"><SnapButton app={app} /></div>
             <nav class="group views" aria-label="Views">
               <Button label="Top" onClick={() => app.vp.setView('top')}><PanelTop size={20} /></Button>
               <Button label="Front" onClick={() => app.vp.setView('front')}><Square size={20} /></Button>
@@ -104,8 +119,10 @@ export function App() {
           {app?.status.value === 'error' && <div class="toast error">Could not load the geometry engine. Try reloading.</div>}
           {app?.hint.value && <div class="toast">{app.hint.value}</div>}
           {app && <ContextBar app={app} />}
+          {app && <Properties app={app} />}
         </main>
       </div>
+      {app && <Keypad app={app} />}
     </div>
   );
 }

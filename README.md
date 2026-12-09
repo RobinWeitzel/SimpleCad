@@ -4,16 +4,19 @@ A simple browser-based 3D modeller for quickly visualizing ideas and mockups —
 built from ready-made shapes, no drawing. Runs on GitHub Pages (no backend),
 works with mouse and with a tablet + pen.
 
-Status: M1 (place, select, move, undo, autosave). See
+Status: M2 (handles, exact sizes, stacking). See
 [docs/plan.md](docs/plan.md) for features, architecture and milestones.
 
 ## Controls (so far)
 
 | | Pen / mouse | Touch |
 |---|---|---|
-| Add a shape | tap a shape on the left, then tap the floor — or drag it onto the floor | same, with a finger |
+| Add a shape | tap a shape on the left, then tap the floor or a face — or drag it there | same, with a finger |
 | Select | tap an object (Shift/Ctrl+click adds) | tap |
-| Move | drag a selected object (snaps to 5 mm) | — |
+| Move | drag a selected object; it rests on the floor or the top of what's under it | — |
+| Resize | drag a white dot (that side moves, the other stays) | drag |
+| Lift / spin | drag the blue arrow / the blue turn handle | drag |
+| Exact values | tap a dot, a dimension label or a field in the panel → keypad (accepts `20+5`) | tap |
 | Orbit | right drag | 1 finger |
 | Pan | middle drag | 2 fingers |
 | Zoom | wheel | pinch |
@@ -23,6 +26,9 @@ While the pen touches the screen, a resting palm never moves the camera.
 
 Keys: B box, C cylinder, S sphere, D duplicate, Del delete, Esc cancel /
 deselect, Ctrl+A select all, F fit, 1/2/3/0 top/front/right/3D.
+
+The magnet button sets the snap step (1 / 5 / 10 mm / off). The panel on the
+right has size, position, rotation, "Turn 90°" and colours.
 
 Your work is saved in the browser automatically.
 
