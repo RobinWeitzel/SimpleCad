@@ -1,6 +1,6 @@
 # SimpleCad — setup, features and architecture
 
-Status: **proposal (step 1).** Nothing is implemented yet.
+Status: **agreed plan.** Decisions in §10.
 
 ## 1. Goal
 
@@ -38,9 +38,8 @@ cloud storage. If a feature needs a CAD kernel or a tutorial, it is out.
 
 That is the whole model. No sketches, planes, features, or history tree.
 
-> Open question A: holes cut immediately within their group (proposed,
-> WYSIWYG) vs. holes only cut after you explicitly "Group" (Tinkercad style,
-> more control but easy to forget). See §10.
+Holes cut **immediately** within their group (decided, §10 A): what you see
+is the result.
 
 ## 3. Features
 
@@ -107,7 +106,6 @@ importing into CAD as a reference body; **PNG** screenshot of the view.
 ### 3.2 Later (only if v1 feels right)
 
 - Linear and circular array.
-- Text shape (extruded text, for labels on mockups).
 - "Profile" shapes defined by typed values instead of drawing: L/U/T-profile,
   slot, rounded rectangle plate, standard screw holes (M3/M4 clearance +
   counterbore as one hole shape).
@@ -313,14 +311,12 @@ Each milestone ends with something usable on the live site.
 | Chrome on Samsung reports S Pen oddly (button, hover) | Design for tap/drag only; barrel button is optional; test early in M0. |
 | Scope creep back into "real CAD" | Non-goals list (§1); every new feature must work without explanation. |
 
-## 10. Open questions for you
+## 10. Decisions
 
-- **A. Hole behaviour**: cut immediately within the group (proposed) or only
-  after "Group"?
-- **B. UI framework**: Preact for the panels (proposed) or plain DOM like
-  3dsketcher?
-- **C. Export**: is STL + 3MF enough, or do you want something specific for
-  your CAD tool (which one)? An STL can usually be imported as a reference
-  body.
-- **D. Text shape**: needed in v1 for labelling mockups, or later?
-- **E. Layout**: right-handed default with a mirror option OK?
+| # | Question | Decision |
+|---|---|---|
+| A | Hole behaviour | Holes cut right away, within their group. |
+| B | UI framework | Preact (+ signals) for the panels. |
+| C | Export | STL + 3MF is enough. |
+| D | Text shape | Not needed (not in v1, not planned). |
+| E | Layout | Right-handed default with a mirror option. |
