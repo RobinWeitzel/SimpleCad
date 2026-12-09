@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Kernel } from '../geom/kernel';
-import { MeshCache, geometryKey, type ColoredMesh } from '../geom/evaluate';
-import { worldBox } from '../geom/transform';
+import { MeshCache, geometryKey, overlappingHoles as overlapping, type ColoredMesh } from '../geom/evaluate';
 import { levelMatrix, levelObjects } from '../model/doc';
 import type { Doc, Obj } from '../model/types';
 
@@ -38,6 +37,7 @@ export class SceneView {
   private hover: string | null = null;
   private showHoles = true;
   private contextKey = '';
+  private clean = false;
 
   private edgeMat = new THREE.LineBasicMaterial({ color: 0x2b3442 });
   private edgeSelMat = new THREE.LineBasicMaterial({ color: 0x2563eb });
@@ -81,6 +81,12 @@ export class SceneView {
 
   setSelection(ids: Iterable<string>): void {
     this.selection = new Set(ids);
+    this.restyle();
+  }
+
+  /** Hide hole ghosts regardless of the setting (e.g. for images). */
+  setCleanView(clean: boolean): void {
+    this.clean = clean;
     this.restyle();
   }
 
@@ -227,7 +233,7 @@ export class SceneView {
       const sel = this.selection.has(id);
       const hole = n.obj.mode === 'hole';
       n.edges.material = sel ? this.edgeSelMat : hole ? this.holeEdgeMat : this.edgeMat;
-      n.mesh.visible = !hole || this.showHoles || sel;
+      n.mesh.visible = !hole || (!this.clean && (this.showHoles || sel));
       n.edges.visible = n.mesh.visible;
       const m = n.mesh.material as THREE.MeshStandardMaterial;
       if (hole) {
@@ -240,13 +246,6 @@ export class SceneView {
       m.emissiveIntensity = sel ? 0.14 : id === this.hover ? 0.08 : 0;
     }
   }
-}
-
-/** Holes whose bounds overlap an object's bounds. */
-function overlapping(o: Obj, holes: Obj[]): Obj[] {
-  if (!holes.length) return [];
-  const b = worldBox(o);
-  return holes.filter((h) => h !== o && worldBox(h).intersectsBox(b));
 }
 
 /** Identity of everything outside the edited group, for change detection. */

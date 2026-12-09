@@ -4,7 +4,7 @@ A simple browser-based 3D modeller for quickly visualizing ideas and mockups —
 built from ready-made shapes, no drawing. Runs on GitHub Pages (no backend),
 works with mouse and with a tablet + pen.
 
-Status: M3 (holes, groups, align, mirror). See
+Status: M4 (files, export, installable). See
 [docs/plan.md](docs/plan.md) for features, architecture and milestones.
 
 ## Controls (so far)
@@ -41,6 +41,24 @@ the top-level group). Group objects to keep a hole from cutting something
 else.
 
 Your work is saved in the browser automatically.
+
+## Files and export (Menu)
+
+- **New scene / Open file / Save file** — projects are `.simplecad.json`
+  files. Drop one onto the window to open it. Ctrl+S / Ctrl+O also work.
+  New and Open can be undone.
+- **3MF** — for slicers: one object per part, with colours.
+- **STL** — everything merged into one mesh.
+- **Image (PNG)** — the current view at 2× resolution, without grid or
+  holes.
+
+Exports contain the selected objects, or everything if nothing is selected.
+Holes are applied, never exported themselves.
+
+## Install on a tablet
+
+Open the site in Chrome and choose **Add to home screen / Install app**. It
+then opens full-screen and works offline.
 
 ## Development
 

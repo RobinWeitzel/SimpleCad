@@ -15,7 +15,10 @@ import { InputRouter } from './input/router';
 import { SelectTool } from './tools/selectTool';
 import { PlaceTool } from './tools/placeTool';
 import type { Tool } from './tools/tool';
-import { Autosave, loadAutosave } from './io/storage';
+import { Autosave, loadAutosave, parseDoc } from './io/storage';
+import { download, fileStem, pickFile } from './io/files';
+import { levelMeshes } from './geom/evaluate';
+import { to3MF, toSTL } from './io/meshFiles';
 
 export interface KeypadRequest {
   title: string;
@@ -75,6 +78,8 @@ export class App {
 
   readonly vp: Viewport;
   scene: SceneView | null = null;
+  private kernel: Kernel | null = null;
+  private toastTimer = 0;
   tool: Tool;
   private history = new History<Doc>();
   private gestureBase: Doc | null = null;
@@ -98,6 +103,7 @@ export class App {
       this.status.value = 'error';
       return;
     }
+    this.kernel = kernel;
     const saved = await loadAutosave();
     if (saved) this.doc.value = saved;
     this.scene = new SceneView(kernel);
@@ -458,6 +464,92 @@ export class App {
     const p = this.vp.ray(px).intersectPlane(FLOOR, new THREE.Vector3());
     if (!p || p.distanceTo(this.vp.camera.position) > MAX_FLOOR_DIST) return null;
     return this.toLevel(p).toArray() as Vec3;
+  }
+
+  // ── Files ────────────────────────────────────────────────
+
+  /** Show a short message. */
+  toast(msg: string, ms = 2500): void {
+    this.hint.value = msg;
+    clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => { if (this.hint.value === msg) this.hint.value = ''; }, ms);
+  }
+
+  /** Start over with an empty scene (undoable). */
+  newScene(): void {
+    this.escape();
+    batch(() => {
+      this.path.value = [];
+      this.selection.value = [];
+      this.commit({ ...emptyDoc(), settings: this.doc.value.settings });
+    });
+    this.fitAll();
+  }
+
+  saveFile(): void {
+    const json = JSON.stringify(this.doc.value, null, 1);
+    download(new Blob([json], { type: 'application/json' }), `${fileStem()}.simplecad.json`);
+  }
+
+  async openFile(file?: File): Promise<void> {
+    const f = file ?? (await pickFile('.json,application/json'));
+    if (!f) return;
+    let doc: Doc | null = null;
+    try {
+      doc = parseDoc(JSON.parse(await f.text()));
+    } catch { /* not JSON */ }
+    if (!doc) {
+      this.toast('That is not a SimpleCad file');
+      return;
+    }
+    const d = doc;
+    batch(() => {
+      this.path.value = [];
+      this.selection.value = [];
+      this.commit(d);
+    });
+    this.fitAll();
+  }
+
+  /**
+   * What an export contains: the selected objects at the top level, or
+   * else every visible solid in the scene.
+   */
+  get exportsSelection(): boolean {
+    return this.path.value.length === 0 && this.selection.value.length > 0;
+  }
+
+  private exportParts(merge: boolean) {
+    if (!this.kernel) return [];
+    const only = this.exportsSelection ? this.selection.value : undefined;
+    return levelMeshes(this.kernel, this.doc.value.objects, only, merge);
+  }
+
+  exportSTL(): void {
+    const parts = this.exportParts(true);
+    if (!parts.length) return this.toast('Nothing to export');
+    download(new Blob([toSTL(parts.map((p) => p.mesh))], { type: 'model/stl' }), `${fileStem()}.stl`);
+  }
+
+  export3MF(): void {
+    const parts = this.exportParts(false);
+    if (!parts.length) return this.toast('Nothing to export');
+    const data = to3MF(parts.map((p, i) => ({ name: p.obj.name ?? `Part ${i + 1}`, color: p.obj.color, mesh: p.mesh })));
+    download(new Blob([data as BlobPart], { type: 'model/3mf' }), `${fileStem()}.3mf`);
+  }
+
+  /** PNG of the current view, without grid, handles or highlights. */
+  async saveImage(): Promise<void> {
+    const sel = this.selection.value;
+    this.scene?.setSelection([]);
+    this.scene?.setHover(null);
+    this.scene?.setCleanView(true);
+    try {
+      download(await this.vp.snapshot(2), `${fileStem()}.png`);
+    } finally {
+      this.scene?.setCleanView(false);
+      this.scene?.setSelection(sel);
+    }
   }
 
   // ── View ─────────────────────────────────────────────────

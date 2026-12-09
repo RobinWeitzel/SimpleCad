@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@preact/signals": "^2.11.4",
+    "fflate": "^0.8.4",
     "idb-keyval": "^6.3.0",
     "lucide-preact": "^1.89.0",
     "manifold-3d": "^4.0.0",
@@ -23,6 +24,7 @@
     "@types/three": "^0.187.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
+    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"
   }
 }

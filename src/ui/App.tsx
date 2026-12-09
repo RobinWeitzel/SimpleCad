@@ -6,6 +6,7 @@ import type { ShapeKind } from '../model/types';
 import { SHAPES } from '../model/shapes';
 import { Keypad } from './Keypad';
 import { Properties } from './Properties';
+import { FileMenu } from './FileMenu';
 
 function Button(props: {
   label: string; onClick?: () => void; onPointerDown?: (e: PointerEvent) => void;
@@ -95,6 +96,16 @@ export function App() {
     const a = new Controller(host.current!);
     setApp(a);
     (window as unknown as { simplecad: unknown }).simplecad = a; // debug / e2e hook
+    // Drop a saved file anywhere to open it.
+    const over = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); };
+    const drop = (e: DragEvent) => {
+      const f = e.dataTransfer?.files[0];
+      if (!f) return;
+      e.preventDefault();
+      void a.openFile(f);
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('drop', drop);
   }, []);
 
   return (
@@ -103,6 +114,7 @@ export function App() {
         <div class="brand">SimpleCad</div>
         {app && (
           <>
+            <FileMenu app={app} />
             <div class="group">
               <Button label="Undo" disabled={!app.canUndo.value} onClick={() => app.undo()}><Undo2 size={20} /></Button>
               <Button label="Redo" disabled={!app.canRedo.value} onClick={() => app.redo()}><Redo2 size={20} /></Button>

@@ -165,3 +165,19 @@ body { background: var(--bg); overflow: hidden; overscroll-behavior: none; user-
   padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--accent); color: #fff; font-size: 14px;
 }
 .breadcrumb .chip { flex: none; min-height: 32px; padding: 0 12px; background: #fff; border: 0; color: var(--accent); font-weight: 600; }
+
+/* Menu */
+.menu-wrap { position: relative; }
+.menu {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 15; min-width: 320px; padding: 6px;
+  border-radius: 12px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.14);
+}
+.menu button {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px;
+  border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 15px; color: var(--ink);
+  text-align: left; cursor: pointer; touch-action: manipulation;
+}
+.menu button:hover, .menu button:active { background: #eef2ff; }
+.menu button small { margin-left: auto; padding-left: 12px; color: var(--muted); font-size: 12px; }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 4px; }
+.menu-note { padding: 2px 12px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }

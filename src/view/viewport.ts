@@ -25,6 +25,7 @@ export class Viewport {
   readonly controls: OrbitControls;
   private anim: { t0: number; fromPos: THREE.Vector3; toPos: THREE.Vector3; fromT: THREE.Vector3; toT: THREE.Vector3 } | null = null;
   private ro: ResizeObserver;
+  readonly grid: THREE.Group;
   private raycaster = new THREE.Raycaster();
   private frameCbs: (() => void)[] = [];
 
@@ -49,7 +50,8 @@ export class Viewport {
     this.controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
     this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
 
-    this.scene.add(createGrid());
+    this.grid = createGrid();
+    this.scene.add(this.grid);
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0xb0b4bc, 1.6));
     const sun = new THREE.DirectionalLight(0xffffff, 1.4);
     sun.position.set(200, -300, 500);
@@ -64,6 +66,29 @@ export class Viewport {
 
   get canvas(): HTMLCanvasElement {
     return this.renderer.domElement;
+  }
+
+  /**
+   * PNG of the current view at `scale` × the screen size, without the grid,
+   * on a white background.
+   */
+  snapshot(scale = 2): Promise<Blob> {
+    const r = this.renderer;
+    const ratio = r.getPixelRatio();
+    const w = this.container.clientWidth, h = this.container.clientHeight;
+    this.grid.visible = false;
+    r.setClearColor(0xffffff);
+    r.setPixelRatio(scale);
+    r.setSize(w, h, false);
+    r.render(this.scene, this.camera);
+    // toBlob must run before the next frame clears the drawing buffer.
+    const done = new Promise<Blob>((resolve, reject) =>
+      this.canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('snapshot failed'))), 'image/png'));
+    this.grid.visible = true;
+    r.setClearColor(0xf4f5f7);
+    r.setPixelRatio(ratio);
+    r.setSize(w, h, false);
+    return done;
   }
 
   /** Run a callback every frame, after the camera has moved. */

@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import type { Kernel } from './kernel';
 import { SHAPES, normalizeParams } from '../model/shapes';
 import type { Obj } from '../model/types';
-import { objMatrix } from './transform';
+import { objMatrix, worldBox } from './transform';
 
 type Manifold = ReturnType<Kernel['Manifold']['cube']>;
 type Mat4 = Parameters<Manifold['transform']>[0];
@@ -107,32 +107,68 @@ function toMesh(m: Manifold, colors: Map<number, string>, fallback: string): Col
   return { positions, indices, triColor, colors: palette };
 }
 
+/** An object in its own frame, cut by sibling holes (same parent frame). */
+function buildCut(k: Kernel, o: Obj, cutters: Obj[], colors: Map<number, string>): Manifold {
+  const m = build(k, o, colors, o.mode === 'solid');
+  if (!cutters.length) return m;
+  const inv = objMatrix(o).invert();
+  const cut = unionAll(k, cutters.map((h) => {
+    const local = build(k, h, colors, false);
+    const placed = local.transform(mat(inv.clone().multiply(objMatrix(h))));
+    local.delete();
+    return placed;
+  }));
+  const out = m.subtract(cut);
+  m.delete();
+  cut.delete();
+  return out;
+}
+
 /**
  * Mesh of an object in its own frame, cut by the given sibling holes
  * (in the same parent frame as `o`).
  */
 export function evaluate(k: Kernel, o: Obj, cutters: Obj[] = []): ColoredMesh {
   const colors = new Map<number, string>();
-  const paint = o.mode === 'solid';
-  let m = build(k, o, colors, paint);
-  if (cutters.length) {
-    const inv = objMatrix(o).invert();
-    const cut = unionAll(k, cutters.map((h) => {
-      const local = build(k, h, colors, false);
-      const placed = local.transform(mat(inv.clone().multiply(objMatrix(h))));
-      local.delete();
-      return placed;
-    }));
-    const out = m.subtract(cut);
-    m.delete();
-    cut.delete();
-    m = out;
-  }
+  const m = buildCut(k, o, cutters, colors);
   try {
     return toMesh(m, colors, baseColor(o));
   } finally {
     m.delete();
   }
+}
+
+/** Holes whose bounds overlap an object's bounds. */
+export function overlappingHoles(o: Obj, holes: Obj[]): Obj[] {
+  if (!holes.length) return [];
+  const b = worldBox(o);
+  return holes.filter((h) => h !== o && worldBox(h).intersectsBox(b));
+}
+
+/** Plain mesh: positions and triangle indices. */
+export interface Mesh { positions: Float32Array; indices: Uint32Array }
+
+/**
+ * Solid objects of a level as meshes in the parent frame, with the level's
+ * holes applied. `only` limits which objects are included (holes still cut).
+ * With `merge`, everything is joined into one mesh.
+ */
+export function levelMeshes(k: Kernel, objs: Obj[], only?: Iterable<string>, merge = false): { obj: Obj; mesh: Mesh }[] {
+  const pick = only ? new Set(only) : null;
+  const holes = objs.filter((o) => o.mode === 'hole' && !o.hidden);
+  const solids = objs.filter((o) => o.mode === 'solid' && !o.hidden && (!pick || pick.has(o.id)));
+  const placed = solids.map((o) => {
+    const local = buildCut(k, o, overlappingHoles(o, holes), new Map());
+    const m = local.transform(mat(objMatrix(o)));
+    local.delete();
+    return { obj: o, m };
+  });
+  const parts = merge && placed.length > 1 ? [{ obj: placed[0].obj, m: unionAll(k, placed.map((p) => p.m)) }] : placed;
+  return parts.map(({ obj, m }) => {
+    const mesh = toMesh(m, new Map(), '');
+    m.delete();
+    return { obj, mesh: { positions: mesh.positions, indices: mesh.indices } };
+  }).filter((p) => p.mesh.indices.length > 0);
 }
 
 /** Volume of an evaluated object (for tests and future readouts). */
