@@ -1,45 +1,111 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Box, Maximize, Square, PanelTop, PanelRight } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
-import { GRID_RADIUS, Viewport } from '../view/viewport';
-import type { ViewName } from '../geom/views';
+import { Box, Circle, Copy, Cylinder, Maximize, PanelRight, PanelTop, Redo2, Square, Trash2, Undo2, X } from 'lucide-preact';
+import { App as Controller } from '../app';
+import type { ShapeKind } from '../model/types';
+import { SHAPES } from '../model/shapes';
 
-function ToolButton(props: { label: string; onClick: () => void; children: ComponentChildren }) {
+function Button(props: {
+  label: string; onClick?: () => void; onPointerDown?: (e: PointerEvent) => void;
+  disabled?: boolean; active?: boolean; children: ComponentChildren; hideLabel?: boolean;
+}) {
   return (
-    <button class="tool" title={props.label} aria-label={props.label} onClick={props.onClick}>
+    <button
+      class={'tool' + (props.active ? ' active' : '')}
+      title={props.label}
+      aria-label={props.label}
+      aria-pressed={props.active}
+      disabled={props.disabled}
+      onClick={props.onClick}
+      onPointerDown={props.onPointerDown}
+    >
       {props.children}
-      <span>{props.label}</span>
+      {!props.hideLabel && <span>{props.label}</span>}
     </button>
+  );
+}
+
+const SHAPE_ICONS: Record<ShapeKind, typeof Box> = { box: Box, cylinder: Cylinder, sphere: Circle };
+
+function Library({ app }: { app: Controller }) {
+  const ready = app.status.value === 'ready';
+  return (
+    <aside class="library" aria-label="Shapes">
+      {(Object.keys(SHAPE_ICONS) as ShapeKind[]).map((kind) => {
+        const Icon = SHAPE_ICONS[kind];
+        return (
+          <Button
+            key={kind}
+            label={SHAPES[kind].label}
+            disabled={!ready}
+            active={app.placing.value === kind}
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              e.preventDefault(); // keep the pointer free to drag onto the canvas
+              (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
+              app.startPlace(kind, e);
+            }}
+          >
+            <Icon size={26} />
+          </Button>
+        );
+      })}
+    </aside>
+  );
+}
+
+function ContextBar({ app }: { app: Controller }) {
+  const n = app.selection.value.length;
+  if (!n) return null;
+  return (
+    <div class="contextbar" role="toolbar" aria-label="Selection">
+      <span class="count">{n === 1 ? '1 object' : `${n} objects`}</span>
+      <Button label="Duplicate" onClick={() => app.duplicateSelection()}><Copy size={20} /></Button>
+      <Button label="Delete" onClick={() => app.deleteSelection()}><Trash2 size={20} /></Button>
+      <Button label="Done" onClick={() => app.select([])}><X size={20} /></Button>
+    </div>
   );
 }
 
 export function App() {
   const host = useRef<HTMLDivElement>(null);
-  const [vp, setVp] = useState<Viewport | null>(null);
+  const [app, setApp] = useState<Controller | null>(null);
 
   useEffect(() => {
-    const v = new Viewport(host.current!);
-    setVp(v);
-    // Debug/test hook. The kernel stays a separate lazy chunk.
-    (window as unknown as { simplecad: unknown }).simplecad = { vp: v, kernel: () => import('../geom/kernel').then((m) => m.loadKernel()) };
-    return () => v.dispose();
+    const a = new Controller(host.current!);
+    setApp(a);
+    (window as unknown as { simplecad: unknown }).simplecad = a; // debug / e2e hook
   }, []);
-
-  const view = (n: ViewName) => () => vp?.setView(n);
 
   return (
     <div class="app">
       <header class="topbar">
         <div class="brand">SimpleCad</div>
-        <nav class="views" aria-label="Views">
-          <ToolButton label="Top" onClick={view('top')}><PanelTop size={20} /></ToolButton>
-          <ToolButton label="Front" onClick={view('front')}><Square size={20} /></ToolButton>
-          <ToolButton label="Right" onClick={view('right')}><PanelRight size={20} /></ToolButton>
-          <ToolButton label="3D" onClick={view('iso')}><Box size={20} /></ToolButton>
-          <ToolButton label="Fit" onClick={() => vp?.fit([0, 0, 0], GRID_RADIUS)}><Maximize size={20} /></ToolButton>
-        </nav>
+        {app && (
+          <>
+            <div class="group">
+              <Button label="Undo" disabled={!app.canUndo.value} onClick={() => app.undo()}><Undo2 size={20} /></Button>
+              <Button label="Redo" disabled={!app.canRedo.value} onClick={() => app.redo()}><Redo2 size={20} /></Button>
+            </div>
+            <nav class="group views" aria-label="Views">
+              <Button label="Top" onClick={() => app.vp.setView('top')}><PanelTop size={20} /></Button>
+              <Button label="Front" onClick={() => app.vp.setView('front')}><Square size={20} /></Button>
+              <Button label="Right" onClick={() => app.vp.setView('right')}><PanelRight size={20} /></Button>
+              <Button label="3D" onClick={() => app.vp.setView('iso')}><Box size={20} /></Button>
+              <Button label="Fit" onClick={() => app.fitAll()}><Maximize size={20} /></Button>
+            </nav>
+          </>
+        )}
       </header>
-      <main class="stage" ref={host} />
+      <div class="body">
+        {app && <Library app={app} />}
+        <main class="stage" ref={host}>
+          {app?.status.value === 'loading' && <div class="toast">Loading…</div>}
+          {app?.status.value === 'error' && <div class="toast error">Could not load the geometry engine. Try reloading.</div>}
+          {app?.hint.value && <div class="toast">{app.hint.value}</div>}
+          {app && <ContextBar app={app} />}
+        </main>
+      </div>
     </div>
   );
 }

@@ -8,8 +8,8 @@ THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
 const FOV = 40;
 const ANIM_MS = 350;
-/** Half-diagonal of the 300 mm floor grid: frames all of it. */
-export const GRID_RADIUS = 215;
+/** Area framed at start and by Fit on an empty scene: the middle of the grid. */
+export const HOME_RADIUS = 110;
 
 /**
  * Renderer, camera and orbit controls. World units are mm, Z up.
@@ -25,6 +25,7 @@ export class Viewport {
   readonly controls: OrbitControls;
   private anim: { t0: number; fromPos: THREE.Vector3; toPos: THREE.Vector3; fromT: THREE.Vector3; toT: THREE.Vector3 } | null = null;
   private ro: ResizeObserver;
+  private raycaster = new THREE.Raycaster();
 
   constructor(readonly container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -64,10 +65,36 @@ export class Viewport {
     return this.renderer.domElement;
   }
 
+  /** Client (page) coordinates → canvas-local CSS pixels. */
+  local(clientX: number, clientY: number): [number, number] {
+    const r = this.canvas.getBoundingClientRect();
+    return [clientX - r.left, clientY - r.top];
+  }
+
+  /** Is a client point over the canvas? */
+  contains(clientX: number, clientY: number): boolean {
+    const r = this.canvas.getBoundingClientRect();
+    return clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
+  }
+
+  /** World ray through a canvas-local pixel. */
+  ray(px: [number, number]): THREE.Ray {
+    const r = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2((px[0] / r.width) * 2 - 1, -(px[1] / r.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    return this.raycaster.ray.clone();
+  }
+
+  /** Objects hit by the ray through a pixel, nearest first. */
+  raycast(px: [number, number], objects: THREE.Object3D[]): THREE.Intersection[] {
+    this.ray(px);
+    return this.raycaster.intersectObjects(objects, false);
+  }
+
   /** Move the camera to a named view around the current target. */
   setView(name: ViewName, animate = true): void {
     const t = this.controls.target;
-    const dist = animate ? this.camera.position.distanceTo(t) : fitDistance(GRID_RADIUS, FOV, this.aspect());
+    const dist = animate ? this.camera.position.distanceTo(t) : fitDistance(HOME_RADIUS, FOV, this.aspect());
     this.moveTo(viewPosition(name, [t.x, t.y, t.z], dist), [t.x, t.y, t.z], animate);
   }
 

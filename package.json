@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@preact/signals": "^2.11.4",
+    "idb-keyval": "^6.3.0",
     "lucide-preact": "^1.89.0",
     "manifold-3d": "^4.0.0",
     "preact": "^11.3.0",

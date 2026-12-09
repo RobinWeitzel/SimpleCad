@@ -1,0 +1,139 @@
+import type { App } from '../app';
+import type { PenEvent } from '../tools/tool';
+
+const TAP_MS = 320;
+const TAP_MOVE_PX = 14;
+/** Touches this soon after pen use are treated as a resting palm. */
+const PEN_RECENT_MS = 350;
+
+/**
+ * Routes canvas input:
+ *  - pen and left mouse → the active tool
+ *  - touch → camera (OrbitControls), plus 1-finger tap = a pen tap
+ *    (select / place), 2-finger tap = undo, 3-finger tap = redo
+ *  - palm rejection: while the pen is down or was just used, touches never
+ *    reach the camera
+ * Listeners sit on window in the capture phase so they run before
+ * OrbitControls' own canvas listeners and can veto them.
+ */
+export class InputRouter {
+  private penId: number | null = null;
+  private lastPenTime = -Infinity;
+  private touches = new Map<number, { start: [number, number]; moved: boolean; blocked: boolean }>();
+  private gesture: { max: number; t0: number; moved: boolean } | null = null;
+
+  constructor(private app: App) {
+    window.addEventListener('pointerdown', (e) => this.onDown(e), true);
+    window.addEventListener('pointermove', (e) => this.onMove(e), true);
+    window.addEventListener('pointerup', (e) => this.onUp(e), true);
+    window.addEventListener('pointercancel', (e) => this.onUp(e, true), true);
+    window.addEventListener('keydown', (e) => this.onKey(e));
+  }
+
+  private get canvas() { return this.app.vp.canvas; }
+
+  private ev(e: PointerEvent): PenEvent {
+    return { px: this.app.vp.local(e.clientX, e.clientY), shift: e.shiftKey || e.ctrlKey || e.metaKey, pointerType: e.pointerType };
+  }
+
+  private isPenLike(e: PointerEvent) {
+    return e.pointerType === 'pen' || e.pointerType === 'mouse';
+  }
+
+  private onDown(e: PointerEvent) {
+    if (e.target !== this.canvas) return;
+    if (e.pointerType === 'touch') {
+      const blocked = this.penId !== null || e.timeStamp - this.lastPenTime < PEN_RECENT_MS;
+      this.touches.set(e.pointerId, { start: [e.clientX, e.clientY], moved: false, blocked });
+      if (!this.gesture) this.gesture = { max: 0, t0: e.timeStamp, moved: false };
+      this.gesture.max = Math.max(this.gesture.max, this.touches.size);
+      if (blocked) { e.stopImmediatePropagation(); e.preventDefault(); }
+      return;
+    }
+    if (!this.isPenLike(e) || e.button !== 0) return; // right/middle mouse → camera
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    try { this.canvas.setPointerCapture(e.pointerId); } catch { /* synthetic event */ }
+    this.penId = e.pointerId;
+    this.lastPenTime = e.timeStamp;
+    this.app.tool.down(this.ev(e));
+  }
+
+  private onMove(e: PointerEvent) {
+    if (e.pointerType === 'touch') {
+      const t = this.touches.get(e.pointerId);
+      if (!t) return;
+      if (Math.hypot(e.clientX - t.start[0], e.clientY - t.start[1]) > TAP_MOVE_PX) {
+        t.moved = true;
+        if (this.gesture) this.gesture.moved = true;
+      }
+      if (t.blocked) e.stopImmediatePropagation();
+      return;
+    }
+    if (!this.isPenLike(e)) return;
+    if (this.penId === e.pointerId) {
+      e.stopImmediatePropagation();
+      this.lastPenTime = e.timeStamp;
+      this.app.tool.move(this.ev(e));
+    } else if (this.penId === null && e.target === this.canvas && e.buttons === 0) {
+      if (e.pointerType === 'pen') this.lastPenTime = e.timeStamp;
+      this.app.tool.hover(this.ev(e));
+    }
+  }
+
+  private onUp(e: PointerEvent, cancelled = false) {
+    if (e.pointerType === 'touch') {
+      const t = this.touches.get(e.pointerId);
+      if (!t) return;
+      this.touches.delete(e.pointerId);
+      if (t.blocked) e.stopImmediatePropagation();
+      if (this.touches.size === 0 && this.gesture) {
+        const g = this.gesture;
+        this.gesture = null;
+        if (!cancelled && !g.moved && !t.blocked && e.timeStamp - g.t0 < TAP_MS && this.penId === null) {
+          if (g.max === 1) {
+            // A quick finger tap acts like a pen tap.
+            const ev = this.ev(e);
+            this.app.tool.down(ev);
+            this.app.tool.up(ev);
+          } else if (g.max === 2) this.app.undo();
+          else if (g.max === 3) this.app.redo();
+        }
+      }
+      return;
+    }
+    if (this.penId !== e.pointerId) return;
+    e.stopImmediatePropagation();
+    this.penId = null;
+    this.lastPenTime = e.timeStamp;
+    if (cancelled) this.app.tool.cancel();
+    else this.app.tool.up(this.ev(e));
+  }
+
+  private onKey(e: KeyboardEvent) {
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    const mod = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+    if (mod && key === 'z') { e.preventDefault(); if (e.shiftKey) this.app.redo(); else this.app.undo(); return; }
+    if (mod && key === 'y') { e.preventDefault(); this.app.redo(); return; }
+    if (mod && key === 'd') { e.preventDefault(); this.app.duplicateSelection(); return; }
+    if (mod && key === 'a') { e.preventDefault(); this.app.selectAll(); return; }
+    if (mod || e.altKey) return;
+    switch (key) {
+      case 'delete': case 'backspace': this.app.deleteSelection(); break;
+      case 'escape': this.app.escape(); break;
+      case 'b': this.app.startPlace('box'); break;
+      case 'c': this.app.startPlace('cylinder'); break;
+      case 's': this.app.startPlace('sphere'); break;
+      case 'd': this.app.duplicateSelection(); break;
+      case 'f': this.app.fitAll(); break;
+      case '1': this.app.vp.setView('top'); break;
+      case '2': this.app.vp.setView('front'); break;
+      case '3': this.app.vp.setView('right'); break;
+      case '0': this.app.vp.setView('iso'); break;
+      default: return;
+    }
+    e.preventDefault();
+  }
+}
