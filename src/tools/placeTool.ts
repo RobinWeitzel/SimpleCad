@@ -45,7 +45,7 @@ export class PlaceTool implements Tool {
     const n = s.normal.toArray() as Vec3;
     const upright = s.normal.z > 0.999;
     return {
-      pos: snapOnFace(s.point.toArray() as Vec3, n, this.app.doc.value.settings.grid),
+      pos: snapOnFace(s.point.toArray() as Vec3, n, this.app.grid()),
       rot: upright ? [0, 0, 0] : rotForNormal(n),
     };
   }

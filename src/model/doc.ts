@@ -124,7 +124,9 @@ export function groupObjs(objs: Obj[], ids: string[]): { objs: Obj[]; id: string
   const set = new Set(ids);
   const members = objs.filter((o) => set.has(o.id));
   if (members.length < 2) return null;
-  const box = boxOf(members);
+  // Stand on the solid parts (holes may poke out below), like localBox.
+  const solids = members.filter((m) => m.mode === 'solid');
+  const box = boxOf(solids.length ? solids : members);
   const c = box.getCenter(new THREE.Vector3());
   const pos: Vec3 = [clean(c.x), clean(c.y), clean(box.min.z)];
   const firstSolid = members.find((m) => m.mode === 'solid') ?? members[0];

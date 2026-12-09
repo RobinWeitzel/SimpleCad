@@ -28,6 +28,8 @@ export class InputRouter {
     window.addEventListener('pointerup', (e) => this.onUp(e), true);
     window.addEventListener('pointercancel', (e) => this.onUp(e, true), true);
     window.addEventListener('keydown', (e) => this.onKey(e));
+    window.addEventListener('keyup', (e) => { if (e.key === 'Alt') this.app.holdSnap('alt', false); });
+    window.addEventListener('blur', () => { this.app.holdSnap('alt', false); this.app.holdSnap('barrel', false); this.app.holdSnap('finger', false); });
   }
 
   private get canvas() { return this.app.vp.canvas; }
@@ -47,7 +49,7 @@ export class InputRouter {
       this.touches.set(e.pointerId, { start: [e.clientX, e.clientY], moved: false, blocked });
       if (!this.gesture) this.gesture = { max: 0, t0: e.timeStamp, moved: false };
       this.gesture.max = Math.max(this.gesture.max, this.touches.size);
-      if (blocked) { e.stopImmediatePropagation(); e.preventDefault(); }
+      if (blocked) { e.stopImmediatePropagation(); e.preventDefault(); this.restingFinger(); }
       return;
     }
     if (!this.isPenLike(e) || e.button !== 0) return; // right/middle mouse → camera
@@ -56,6 +58,7 @@ export class InputRouter {
     try { this.canvas.setPointerCapture(e.pointerId); } catch { /* synthetic event */ }
     this.penId = e.pointerId;
     this.lastPenTime = e.timeStamp;
+    this.barrel(e);
     this.app.tool.down(this.ev(e));
   }
 
@@ -67,13 +70,14 @@ export class InputRouter {
         t.moved = true;
         if (this.gesture) this.gesture.moved = true;
       }
-      if (t.blocked) e.stopImmediatePropagation();
+      if (t.blocked) { e.stopImmediatePropagation(); this.restingFinger(); }
       return;
     }
     if (!this.isPenLike(e)) return;
     if (this.penId === e.pointerId) {
       e.stopImmediatePropagation();
       this.lastPenTime = e.timeStamp;
+      this.barrel(e);
       this.app.tool.move(this.ev(e));
     } else if (this.penId === null && e.target === this.canvas && e.buttons === 0) {
       if (e.pointerType === 'pen') this.lastPenTime = e.timeStamp;
@@ -86,7 +90,7 @@ export class InputRouter {
       const t = this.touches.get(e.pointerId);
       if (!t) return;
       this.touches.delete(e.pointerId);
-      if (t.blocked) e.stopImmediatePropagation();
+      if (t.blocked) { e.stopImmediatePropagation(); this.restingFinger(); }
       if (this.touches.size === 0 && this.gesture) {
         const g = this.gesture;
         this.gesture = null;
@@ -108,6 +112,19 @@ export class InputRouter {
     this.lastPenTime = e.timeStamp;
     if (cancelled) this.app.tool.cancel();
     else this.app.tool.up(this.ev(e));
+    this.app.holdSnap('barrel', false);
+  }
+
+  /** The pen's side button suspends snapping while held. */
+  private barrel(e: PointerEvent) {
+    if (e.pointerType === 'pen') this.app.holdSnap('barrel', (e.buttons & 2) === 2);
+  }
+
+  /** A finger resting still while the pen is in use suspends snapping. */
+  private restingFinger() {
+    let held = false;
+    for (const t of this.touches.values()) if (t.blocked && !t.moved) held = true;
+    this.app.holdSnap('finger', held);
   }
 
   private onKey(e: KeyboardEvent) {
@@ -123,10 +140,20 @@ export class InputRouter {
     if (mod && key === 's') { e.preventDefault(); this.app.saveFile(); return; }
     if (mod && key === 'o') { e.preventDefault(); void this.app.openFile(); return; }
     if (mod && key === 'g') { e.preventDefault(); if (e.shiftKey) this.app.ungroupSelection(); else this.app.groupSelection(); return; }
+    if (e.key === 'Alt') { e.preventDefault(); this.app.holdSnap('alt', true); return; }
+    const arrows: Record<string, [number, number, number]> = {
+      arrowleft: [-1, 0, 0], arrowright: [1, 0, 0], arrowup: [0, 1, 0], arrowdown: [0, -1, 0], pageup: [0, 0, 1], pagedown: [0, 0, -1],
+    };
+    if (arrows[key] && !mod && this.app.selection.value.length) {
+      e.preventDefault();
+      this.app.nudge(...arrows[key], e.shiftKey);
+      return;
+    }
     if (mod || e.altKey) return;
     switch (key) {
       case 'g': if (e.shiftKey) this.app.ungroupSelection(); else this.app.groupSelection(); break;
       case 'h': this.app.toggleHole(); break;
+      case 'm': this.app.toggleMeasure(); break;
       case 'enter': { const o = this.app.selectedObj.value; if (o?.kind === 'group') this.app.enterGroup(o.id); break; }
       case 'delete': case 'backspace': this.app.deleteSelection(); break;
       case 'escape': this.app.escape(); break;

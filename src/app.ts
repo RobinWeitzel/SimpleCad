@@ -10,10 +10,11 @@ import { emptyDoc, type Doc, type Obj, type ShapeKind, type ShapeObj } from './m
 import {
   alignObjs, duplicateObjs, editLevel, groupObjs, levelMatrix, levelObjects, mapIds, paint, ungroupObjs, type AlignAt,
 } from './model/doc';
-import { boxOf, mirrorObj, rotateWorld, type Axis } from './geom/transform';
+import { boxOf, clean, mirrorObj, rotateWorld, worldBox, type Axis } from './geom/transform';
 import { InputRouter } from './input/router';
 import { SelectTool } from './tools/selectTool';
 import { PlaceTool } from './tools/placeTool';
+import { MeasureTool } from './tools/measureTool';
 import type { Tool } from './tools/tool';
 import { Autosave, loadAutosave, parseDoc } from './io/storage';
 import { download, fileStem, pickFile } from './io/files';
@@ -72,6 +73,12 @@ export class App {
     }
     return names;
   });
+  /** Why snapping is suspended right now (Alt key, pen button, resting finger). */
+  readonly snapOff = signal<ReadonlySet<string>>(new Set());
+  /** Taps add to / remove from the selection (tablet stand-in for Shift). */
+  readonly addMode = signal(false);
+  /** Box-selection rectangle in canvas pixels while dragging. */
+  readonly marquee = signal<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   private historyVersion = signal(0);
   readonly canUndo = computed(() => (this.historyVersion.value, this.history.canUndo));
   readonly canRedo = computed(() => (this.historyVersion.value, this.history.canRedo));
@@ -314,6 +321,45 @@ export class App {
     });
   }
 
+  /** The snap step to use now: 0 while snapping is suspended. */
+  grid(): number {
+    return this.snapOff.value.size ? 0 : this.doc.value.settings.grid;
+  }
+
+  /** Suspend snapping for a reason (or resume it). */
+  holdSnap(reason: string, off: boolean): void {
+    const cur = this.snapOff.value;
+    if (cur.has(reason) === off) return;
+    const next = new Set(cur);
+    if (off) next.add(reason); else next.delete(reason);
+    this.snapOff.value = next;
+  }
+
+  /** Move the selection by a step (grid, or 1 mm with snapping off). */
+  nudge(dx: number, dy: number, dz: number, big = false): void {
+    const step = (this.doc.value.settings.grid || 1) * (big ? 10 : 1);
+    this.editSelection((o) => ({
+      ...o, pos: [clean(o.pos[0] + dx * step), clean(o.pos[1] + dy * step), clean(o.pos[2] + dz * step)],
+    }));
+  }
+
+  /** Put the selection down so its lowest point is on the floor. */
+  dropToFloor(): void {
+    this.editSelection((o) => ({ ...o, pos: [o.pos[0], o.pos[1], clean(o.pos[2] - worldBox(o).min.z)] }));
+  }
+
+  /** Select the objects whose centre lies in a canvas rectangle. */
+  selectInRect(x0: number, y0: number, x1: number, y1: number, add: boolean): void {
+    const [l, r] = [Math.min(x0, x1), Math.max(x0, x1)];
+    const [t, b] = [Math.min(y0, y1), Math.max(y0, y1)];
+    const hits = this.levelObjs.value.filter((o) => {
+      if (o.hidden || (o.mode === 'hole' && !this.doc.value.settings.showHoles)) return false;
+      const px = this.project(worldBox(o).getCenter(new THREE.Vector3()));
+      return !!px && px[0] >= l && px[0] <= r && px[1] >= t && px[1] <= b;
+    }).map((o) => o.id);
+    this.select(add ? [...new Set([...this.selection.value, ...hits])] : hits);
+  }
+
   /** Grid snap step in mm; 0 turns snapping off. Not an undo step. */
   setGrid(step: number): void {
     const d = this.doc.value;
@@ -385,6 +431,15 @@ export class App {
     window.addEventListener('pointercancel', up, true);
   }
 
+  /** Toggle the measure tool. */
+  toggleMeasure(): void {
+    if (this.status.value !== 'ready') return;
+    const on = this.tool instanceof MeasureTool;
+    this.tool.cancel();
+    this.setTool(on ? this.selectTool : new MeasureTool(this));
+    if (!on) this.select([]);
+  }
+
   /** Called by the place tool after it committed a new object. */
   finishPlace(id: string): void {
     this.setTool(this.selectTool);
@@ -395,7 +450,7 @@ export class App {
     this.tool = t;
     this.toolId.value = t.id;
     this.placing.value = t instanceof PlaceTool ? t.kind : null;
-    if (!(t instanceof PlaceTool)) this.hint.value = '';
+    if (!(t instanceof PlaceTool) && !(t instanceof MeasureTool)) this.hint.value = '';
     this.scene?.setHover(null);
   }
 
@@ -554,9 +609,10 @@ export class App {
 
   // ── View ─────────────────────────────────────────────────
 
-  /** Frame all objects (or the grid when empty). */
+  /** Frame the selection, or everything (or the grid when empty). */
   fitAll(animate = true): void {
-    const box = this.scene ? this.scene.allBounds() : new THREE.Box3();
+    const sel = this.selection.value;
+    const box = !this.scene ? new THREE.Box3() : sel.length ? this.scene.bounds(sel) : this.scene.allBounds();
     if (box.isEmpty()) {
       this.vp.fit([0, 0, 0], HOME_RADIUS, animate);
       return;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyDoc } from '../src/model/types';
 import { addObjects, duplicateObjs, makeShape, removeObjects, updateObjects } from '../src/model/doc';
 import { History } from '../src/model/history';
-import { defaultParams, normalizeParams, SHAPE_KINDS, SHAPES } from '../src/model/shapes';
+import { defaultParams, normalizeParams, shapeSize, SHAPE_KINDS, SHAPES } from '../src/model/shapes';
 import { snap } from '../src/geom/snap';
 import { loadKernel } from '../src/geom/kernel';
 import { buildShapeMesh, meshBounds, shapeKey } from '../src/geom/meshes';
@@ -55,21 +55,35 @@ describe('snap', () => {
 
 describe('shapes', () => {
   it('normalizes params', () => {
-    expect(normalizeParams('box', { w: -3 })).toEqual({ w: 0.1, d: 20, h: 20 });
+    expect(normalizeParams('box', { w: -3 })).toEqual({ w: 0.1, d: 20, h: 20, r: 0 });
+    expect(normalizeParams('prism', { n: 5.6 }).n).toBe(6);
   });
 
-  it('every shape builds a valid solid sitting on z = 0', async () => {
+  it('every shape builds a valid solid on z = 0 whose bounds match its size', async () => {
     const k = await loadKernel();
-    for (const kind of SHAPE_KINDS) {
-      const m = SHAPES[kind].build(k, defaultParams(kind));
-      expect(m.status()).toBe('NoError');
-      expect(m.volume()).toBeGreaterThan(0);
+    const variants = SHAPE_KINDS.flatMap((kind) => [defaultParams(kind), { ...defaultParams(kind), n: 5, r: 4, top: 8, wall: 3 }].map((p) => [kind, p] as const));
+    for (const [kind, p] of variants) {
+      const m = SHAPES[kind].build(k, normalizeParams(kind, p));
+      expect(m.status(), kind).toBe('NoError');
+      expect(m.volume(), kind).toBeGreaterThan(0);
       m.delete();
-      const b = meshBounds(buildShapeMesh(k, kind, defaultParams(kind)));
-      expect(b.min[2]).toBeCloseTo(0);
-      expect(b.max[2]).toBeCloseTo(20);
-      expect((b.min[0] + b.max[0]) / 2).toBeCloseTo(0);
+      const b = meshBounds(buildShapeMesh(k, kind, p));
+      const s = shapeSize(kind, p);
+      expect(b.min[2], kind).toBeCloseTo(0);
+      expect(b.max[2], kind).toBeCloseTo(s[2], 1);
+      expect(b.max[0] - b.min[0], kind).toBeCloseTo(s[0], 0);
+      expect(b.max[1] - b.min[1], kind).toBeCloseTo(s[1], 0);
+      expect((b.min[0] + b.max[0]) / 2, kind).toBeCloseTo(0); // symmetric across x = 0
     }
+  });
+
+  it('rounded box and tube volumes', async () => {
+    const k = await loadKernel();
+    const rb = SHAPES.box.build(k, { w: 20, d: 20, h: 10, r: 5 });
+    expect(rb.volume()).toBeCloseTo((400 - (4 - Math.PI) * 25) * 10, -1);
+    const tb = SHAPES.tube.build(k, { dia: 20, wall: 2, h: 10 });
+    expect(tb.volume()).toBeCloseTo(Math.PI * (100 - 64) * 10, -1);
+    rb.delete(); tb.delete();
   });
 
   it('cache key depends only on normalized params', () => {

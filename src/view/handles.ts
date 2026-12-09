@@ -55,7 +55,8 @@ function labelsFor(o: ShapeObj): LabelDef[] {
   const a = SHAPES[o.kind].axes;
   const out: LabelDef[] = [];
   if (a.x === a.y) {
-    out.push({ key: a.x, text: (x) => 'Ø ' + fmt(x.params[a.x]), edge: 'x' });
+    const prefix = o.kind === 'prism' ? '' : 'Ø ';
+    out.push({ key: a.x, text: (x) => prefix + fmt(x.params[a.x]), edge: 'x' });
   } else {
     out.push({ key: a.x, text: (x) => fmt(x.params[a.x]), edge: 'x' });
     out.push({ key: a.y, text: (x) => fmt(x.params[a.y]), edge: 'y' });
@@ -266,7 +267,7 @@ export class HandlesOverlay {
       d.moved = true;
       this.app.beginGesture();
     }
-    const grid = this.app.doc.value.settings.grid;
+    const grid = this.app.grid();
     const ray = this.app.ray(px);
     const o = d.obj;
     let next: Obj | null = null;

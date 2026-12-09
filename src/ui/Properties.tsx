@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import {
-  AlignCenterHorizontal, AlignEndHorizontal, AlignStartHorizontal, ChevronLeft, ChevronRight, FlipHorizontal2,
+  AlignCenterHorizontal, ArrowDownToLine, ChevronDown, ChevronUp, AlignEndHorizontal, AlignStartHorizontal, ChevronLeft, ChevronRight, FlipHorizontal2,
   PencilRuler, RotateCw,
 } from 'lucide-preact';
 import type { App } from '../app';
@@ -33,11 +33,11 @@ function SizeFields({ app, o }: { app: App; o: ShapeObj }) {
   return (
     <Section title="Size">
       {def.params.map((p) => (
-        <Field key={p.key} label={p.label} value={o.params[p.key]} unit="mm" onTap={() => app.openKeypad({
-          title: `${def.label} ${p.label.toLowerCase()}`, value: o.params[p.key], unit: 'mm',
+        <Field key={p.key} label={p.label} value={o.params[p.key] ?? p.default} unit={p.unit ?? 'mm'} onTap={() => app.openKeypad({
+          title: `${def.label} ${p.label.toLowerCase()}`, value: o.params[p.key] ?? p.default, unit: p.unit ?? 'mm',
           onOk: (v) => {
-            if (v < p.min || v > p.max) return false;
-            app.editShapes((x) => ({ ...x, params: { ...x.params, [p.key]: clean(v) } }));
+            if (v < p.min || v > p.max || (p.integer && !Number.isInteger(v))) return false;
+            app.editShapes((x) => (x.kind === o.kind ? { ...x, params: { ...x.params, [p.key]: clean(v) } } : x));
           },
         })} />
       ))}
@@ -46,10 +46,21 @@ function SizeFields({ app, o }: { app: App; o: ShapeObj }) {
 }
 
 function PlacementFields({ app, o }: { app: App; o: Obj }) {
+  const [open, setOpen] = useState(false);
   const setVec = (key: 'pos' | 'rot', i: number, v: number) =>
     app.editSelection((x) => { const a = [...x[key]] as Vec3; a[i] = clean(v); return { ...x, [key]: a }; });
+  if (!open) {
+    return (
+      <button class="disclosure" onClick={() => setOpen(true)}>
+        Position &amp; rotation <ChevronDown size={16} />
+      </button>
+    );
+  }
   return (
     <>
+      <button class="disclosure" onClick={() => setOpen(false)}>
+        Position &amp; rotation <ChevronUp size={16} />
+      </button>
       <Section title={<>Position <small>base centre</small></>}>
         {AXES.map((a, i) => (
           <Field key={a} label={AXIS_LABEL[a]} value={o.pos[i]} unit="mm" onTap={() => app.openKeypad({
@@ -119,6 +130,7 @@ export function Properties({ app }: { app: App }) {
       {o && o.kind !== 'group' && <SizeFields app={app} o={o} />}
       {o && <PlacementFields app={app} o={o} />}
       {!o && <AlignFields app={app} />}
+      <button class="chip wide" onClick={() => app.dropToFloor()}><ArrowDownToLine size={16} /> Drop to floor</button>
       <Section title="Turn 90°">
         <div class="row">
           {AXES.map((a) => (

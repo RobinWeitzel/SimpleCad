@@ -1,6 +1,6 @@
 import type { Vec3 } from '../geom/vec';
 
-export type ShapeKind = 'box' | 'cylinder' | 'sphere';
+export type ShapeKind = 'box' | 'cylinder' | 'sphere' | 'tube' | 'cone' | 'wedge' | 'prism' | 'torus';
 
 interface ObjBase {
   id: string;

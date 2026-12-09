@@ -1,6 +1,6 @@
 # SimpleCad — setup, features and architecture
 
-Status: **agreed plan.** Decisions in §10.
+Status: **v1 implemented (M0–M5).** Decisions in §10; changes made along the way are noted where they happened and in §11.
 
 ## 1. Goal
 
@@ -323,3 +323,19 @@ Each milestone ends with something usable on the live site.
 | C | Export | STL + 3MF is enough. |
 | D | Text shape | Not needed (not in v1, not planned). |
 | E | Layout | Right-handed default with a mirror option. |
+
+## 11. Notes from building v1
+
+- Rotation uses one turn handle plus "Turn 90°" buttons instead of three
+  arc handles (M2); mirror moved to M3.
+- A quick one-finger tap acts like a pen tap (select, place); fingers still
+  never drag objects.
+- Groups can be moved, lifted, turned and mirrored but not resized with
+  handles (that would mean scaling every part).
+- Position and rotation fields are folded away in the panel by default to
+  keep it short on a portrait tablet.
+- The measure tool snaps on screen to vertices and to each object's base,
+  middle and top centre; on the floor it snaps to the grid.
+- Booleans run on the main thread; dragging a hole over a plate costs about
+  8 ms per frame on a desktop. Move evaluation to a Web Worker if tablets
+  stutter.

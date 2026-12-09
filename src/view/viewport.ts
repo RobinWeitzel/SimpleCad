@@ -21,7 +21,11 @@ export const HOME_RADIUS = 110;
 export class Viewport {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
+  /** The orbit camera (always perspective; the controls drive it). */
   readonly camera: THREE.PerspectiveCamera;
+  /** Orthographic stand-in that copies the orbit camera every frame. */
+  private ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, -1e5, 1e5);
+  orthographic = false;
   readonly controls: OrbitControls;
   private anim: { t0: number; fromPos: THREE.Vector3; toPos: THREE.Vector3; fromT: THREE.Vector3; toT: THREE.Vector3 } | null = null;
   private ro: ResizeObserver;
@@ -40,6 +44,7 @@ export class Viewport {
 
     this.camera = new THREE.PerspectiveCamera(FOV, 1, 1, 1e5);
     this.camera.up.set(0, 0, 1);
+    this.ortho.up.set(0, 0, 1);
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
@@ -80,7 +85,7 @@ export class Viewport {
     r.setClearColor(0xffffff);
     r.setPixelRatio(scale);
     r.setSize(w, h, false);
-    r.render(this.scene, this.camera);
+    r.render(this.scene, this.view);
     // toBlob must run before the next frame clears the drawing buffer.
     const done = new Promise<Blob>((resolve, reject) =>
       this.canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('snapshot failed'))), 'image/png'));
@@ -98,7 +103,7 @@ export class Viewport {
 
   /** World point → canvas-local CSS pixels; null if behind the camera. */
   project(p: THREE.Vector3): [number, number] | null {
-    const v = p.clone().project(this.camera);
+    const v = p.clone().project(this.view);
     if (v.z > 1) return null;
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
@@ -107,8 +112,36 @@ export class Viewport {
 
   /** World size of one CSS pixel at a point. */
   pixelSize(p: THREE.Vector3): number {
+    const h = Math.max(1, this.canvas.clientHeight);
+    if (this.orthographic) return (this.ortho.top - this.ortho.bottom) / h;
     const d = p.distanceTo(this.camera.position);
-    return (2 * d * Math.tan((this.camera.fov * Math.PI) / 360)) / Math.max(1, this.canvas.clientHeight);
+    return (2 * d * Math.tan((this.camera.fov * Math.PI) / 360)) / h;
+  }
+
+  /** The camera used for rendering and picking. */
+  get view(): THREE.Camera {
+    return this.orthographic ? this.ortho : this.camera;
+  }
+
+  setOrthographic(on: boolean): void {
+    this.orthographic = on;
+    if (on) this.syncOrtho();
+  }
+
+  /** Match the ortho camera to the orbit camera: same scale at the target. */
+  private syncOrtho() {
+    const o = this.ortho;
+    o.position.copy(this.camera.position);
+    o.quaternion.copy(this.camera.quaternion);
+    const d = this.camera.position.distanceTo(this.controls.target);
+    const half = d * Math.tan((this.camera.fov * Math.PI) / 360);
+    const aspect = this.camera.aspect;
+    o.left = -half * aspect;
+    o.right = half * aspect;
+    o.top = half;
+    o.bottom = -half;
+    o.updateProjectionMatrix();
+    o.updateMatrixWorld();
   }
 
   /** Client (page) coordinates → canvas-local CSS pixels. */
@@ -127,7 +160,7 @@ export class Viewport {
   ray(px: [number, number]): THREE.Ray {
     const r = this.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2((px[0] / r.width) * 2 - 1, -(px[1] / r.height) * 2 + 1);
-    this.raycaster.setFromCamera(ndc, this.camera);
+    this.raycaster.setFromCamera(ndc, this.view);
     return this.raycaster.ray.clone();
   }
 
@@ -195,7 +228,8 @@ export class Viewport {
       if (k >= 1) this.anim = null;
     }
     this.controls.update();
+    if (this.orthographic) this.syncOrtho();
     for (const cb of this.frameCbs) cb();
-    this.renderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, this.view);
   }
 }

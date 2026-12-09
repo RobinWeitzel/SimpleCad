@@ -36,6 +36,8 @@ export class SelectTool implements Tool {
   } | null = null;
 
   private lastTap: { id: string; t: number } | null = null;
+  /** Box selection started on empty space. */
+  private box: { px: [number, number]; add: boolean; active: boolean } | null = null;
 
   constructor(private app: App) {}
 
@@ -48,12 +50,14 @@ export class SelectTool implements Tool {
 
   down(e: PenEvent): void {
     const hit = this.app.pick(e.px);
+    const add = e.shift || this.app.addMode.value;
     if (!hit) {
-      if (!e.shift) this.app.select([]);
+      // Empty space: a tap clears the selection, a drag selects a box.
+      this.box = { px: e.px, add, active: false };
       return;
     }
     const sel = this.app.selection.value;
-    if (e.shift) {
+    if (add) {
       this.app.select(sel.includes(hit.id) ? sel.filter((s) => s !== hit.id) : [...sel, hit.id]);
       return;
     }
@@ -76,6 +80,13 @@ export class SelectTool implements Tool {
   }
 
   move(e: PenEvent): void {
+    const bx = this.box;
+    if (bx) {
+      if (!bx.active && Math.hypot(e.px[0] - bx.px[0], e.px[1] - bx.px[1]) < DRAG_START_PX) return;
+      bx.active = true;
+      this.app.marquee.value = { x0: bx.px[0], y0: bx.px[1], x1: e.px[0], y1: e.px[1] };
+      return;
+    }
     const p = this.press;
     if (!p) return;
     if (!p.dragging) {
@@ -85,7 +96,7 @@ export class SelectTool implements Tool {
     }
     const s = this.support(e.px, p.exclude);
     if (!s) return; // over a wall: stay put until a top face or the floor
-    const grid = this.app.doc.value.settings.grid;
+    const grid = this.app.grid();
     const lead = p.lead;
     const dx = snap(s.x - p.offset[0], grid) - lead.pos[0];
     const dy = snap(s.y - p.offset[1], grid) - lead.pos[1];
@@ -95,7 +106,15 @@ export class SelectTool implements Tool {
     }))));
   }
 
-  up(): void {
+  up(e: PenEvent): void {
+    const bx = this.box;
+    if (bx) {
+      this.box = null;
+      this.app.marquee.value = null;
+      if (bx.active) this.app.selectInRect(bx.px[0], bx.px[1], e.px[0], e.px[1], bx.add);
+      else if (!bx.add) this.app.select([]);
+      return;
+    }
     const p = this.press;
     this.press = null;
     if (!p) return;
@@ -122,5 +141,7 @@ export class SelectTool implements Tool {
   cancel(): void {
     if (this.press?.dragging) this.app.cancelGesture();
     this.press = null;
+    this.box = null;
+    this.app.marquee.value = null;
   }
 }

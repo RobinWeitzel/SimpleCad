@@ -30,6 +30,13 @@ describe('group / ungroup', () => {
     expect(u.objs[0].rot).toEqual([0, 0, 90]);
   });
 
+  it('stands the group on its solid parts, not on holes poking out', () => {
+    const plate = box(0, 0);
+    const hole: ShapeObj = { ...makeShape('cylinder', [0, 0, -2], '#000'), mode: 'hole', params: { dia: 4, h: 14 } };
+    const g = groupObjs([plate, hole], [plate.id, hole.id])!.objs[0];
+    expect(g.pos).toEqual([0, 0, 0]);
+  });
+
   it('ungrouping a hole group makes its parts holes', () => {
     const a = box(0, 0), b = box(20, 0);
     const g = groupObjs([a, b], [a.id, b.id])!;

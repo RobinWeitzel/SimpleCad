@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import type { Vec3 } from './vec';
 import type { GroupObj, Obj, ShapeObj } from '../model/types';
-import { SHAPES, normalizeParams } from '../model/shapes';
+import { SHAPES, normalizeParams, shapeSize } from '../model/shapes';
 
 const DEG = Math.PI / 180;
 export type Axis = 'x' | 'y' | 'z';
@@ -31,9 +31,7 @@ export function objMatrix(o: { pos: Vec3; rot: Vec3 }): THREE.Matrix4 {
 
 /** Size along each local axis. */
 export function extents(o: ShapeObj): Vec3 {
-  const p = normalizeParams(o.kind, o.params);
-  const a = SHAPES[o.kind].axes;
-  return [p[a.x], p[a.y], p[a.z]];
+  return shapeSize(o.kind, o.params);
 }
 
 /**
@@ -108,14 +106,20 @@ export function mirrorObj(o: Obj, axis: Axis, c?: THREE.Vector3): Obj {
 export function resize(o: ShapeObj, axis: Axis, side: 1 | -1, size: number): ShapeObj {
   const key = SHAPES[o.kind].axes[axis];
   const def = SHAPES[o.kind].params.find((d) => d.key === key)!;
-  const next = Math.min(def.max, Math.max(def.min, size));
+  const p = normalizeParams(o.kind, o.params);
   const old = extents(o)[AXIS_INDEX[axis]];
+  // Scale the parameter in proportion when the extent isn't the parameter
+  // itself (e.g. a polygon's corners stick out past its across-flats).
+  const ratio = old > 0 ? p[key] / old : 1;
+  const value = clean(Math.min(def.max, Math.max(def.min, size * ratio)));
+  const params = { ...o.params, [key]: value };
+  const next = shapeSize(o.kind, params)[AXIS_INDEX[axis]];
   const shift = new THREE.Vector3();
   if (axis !== 'z') shift.setComponent(AXIS_INDEX[axis], (side * (next - old)) / 2);
   shift.applyQuaternion(quatFromRot(o.rot));
   return {
     ...o,
-    params: { ...o.params, [key]: clean(next) },
+    params,
     pos: [clean(o.pos[0] + shift.x), clean(o.pos[1] + shift.y), clean(o.pos[2] + shift.z)],
   };
 }
