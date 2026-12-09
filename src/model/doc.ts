@@ -2,7 +2,7 @@
 // new document that shares unchanged objects with the old one.
 import type { Vec3 } from '../geom/vec';
 import type { Doc, Obj, ShapeKind, ShapeObj } from './types';
-import { defaultParams } from './shapes';
+import { SHAPES, defaultParams } from './shapes';
 import * as THREE from 'three';
 import type { GroupObj } from './types';
 import { boxOf, objMatrix, withMatrix, worldBox, clean, type Axis } from '../geom/transform';
@@ -22,7 +22,7 @@ export function nextColor(doc: Doc): string {
 }
 
 export function makeShape(kind: ShapeKind, pos: Vec3, color: string): ShapeObj {
-  return { id: newId(), kind, params: defaultParams(kind), pos, rot: [0, 0, 0], mode: 'solid', color };
+  return { id: newId(), kind, params: defaultParams(kind), pos, rot: [0, 0, 0], mode: SHAPES[kind].defaultMode ?? 'solid', color };
 }
 
 export function findObj(doc: Doc, id: string): Obj | undefined {
@@ -170,4 +170,41 @@ export function alignObjs(objs: Obj[], ids: string[], axis: Axis, at: AlignAt): 
     pos[i] = clean(pos[i] + d);
     return { ...o, pos };
   });
+}
+
+// ── Arrays ─────────────────────────────────────────────────
+
+export type ArraySpec =
+  | { kind: 'linear'; count: number; step: Vec3 }
+  /** About a vertical axis through `center`; `angle` is the total sweep. */
+  | { kind: 'circular'; count: number; angle: number; center: [number, number] };
+
+/** Angle between neighbours: a full turn spreads evenly, less ends on the last copy. */
+export function arrayStepAngle(count: number, angle: number): number {
+  const full = Math.abs(Math.abs(angle) - 360) < 1e-6;
+  return full ? angle / count : angle / Math.max(1, count - 1);
+}
+
+/** Add count − 1 copies of the objects; the originals are the first item. */
+export function arrayObjs(objs: Obj[], ids: string[], spec: ArraySpec): { objs: Obj[]; ids: string[] } {
+  const set = new Set(ids);
+  const src = objs.filter((o) => set.has(o.id));
+  const copies: Obj[] = [];
+  const n = Math.max(1, Math.round(spec.count));
+  for (let i = 1; i < n; i++) {
+    for (const o of src) {
+      const c = reId(structuredClone(o));
+      if (spec.kind === 'linear') {
+        copies.push({ ...c, pos: [clean(o.pos[0] + spec.step[0] * i), clean(o.pos[1] + spec.step[1] * i), clean(o.pos[2] + spec.step[2] * i)] });
+      } else {
+        const a = (arrayStepAngle(n, spec.angle) * i * Math.PI) / 180;
+        const [cx, cy] = spec.center;
+        const turn = new THREE.Matrix4().makeTranslation(cx, cy, 0)
+          .multiply(new THREE.Matrix4().makeRotationZ(a))
+          .multiply(new THREE.Matrix4().makeTranslation(-cx, -cy, 0));
+        copies.push(withMatrix(c, turn.multiply(objMatrix(o))));
+      }
+    }
+  }
+  return { objs: [...objs, ...copies], ids: copies.map((c) => c.id) };
 }

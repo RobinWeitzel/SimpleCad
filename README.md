@@ -4,7 +4,7 @@ A simple browser-based 3D modeller for quickly visualizing ideas and mockups —
 built from ready-made shapes, no drawing. Runs on GitHub Pages (no backend),
 works with mouse and with a tablet + pen.
 
-Status: v1 complete (M0–M5). See
+Status: M6 (arrays, profile shapes and screw holes, parts list). See
 [docs/plan.md](docs/plan.md) for features, architecture and milestones.
 
 ## Controls (so far)
@@ -18,6 +18,7 @@ Status: v1 complete (M0–M5). See
 | Lift / spin | drag the blue arrow / the blue turn handle | drag |
 | Exact values | tap a dot, a dimension label or a field in the panel → keypad (accepts `20+5`) | tap |
 | Make a hole | select, then **Hole** — it cuts the solids it overlaps right away | tap |
+| Array | select, then **Array**; set count and spacing (or circle), **Apply** | tap |
 | Group | select several, then **Group**; **Ungroup** gives the parts back | tap |
 | Edit a group's parts | double-tap the group (or **Edit parts**); **Done** to leave | double-tap |
 | Measure | **Measure**, then tap two points (snaps to corners and centres) | tap |
@@ -30,7 +31,16 @@ Status: v1 complete (M0–M5). See
 While the pen touches the screen, a resting palm never moves the camera.
 
 Shapes: box (with optional rounded corners), cylinder, sphere, tube, cone,
-wedge, polygon prism and ring.
+wedge, polygon prism and ring; under **More**: slot, L-, U- and T-profile, and
+a counterbored **screw hole** that is a hole from the start and sinks into
+the face you drop it on.
+
+**Array** (in the bar under a selection) makes copies in a row (spacing in
+X/Y/Z) or in a circle (count, total angle, centre), previewed live.
+
+**Parts** (top bar) lists the objects at the current level: tap to select,
+double-tap to rename, eye to hide, lock to protect from moving, editing and
+deleting; the arrow opens a group.
 
 Keys: B box, C cylinder, S sphere, D duplicate, Del delete, H hole/solid,
 G group, Shift+G ungroup, Enter edit group, M measure, arrows nudge

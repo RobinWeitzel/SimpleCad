@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyDoc } from '../src/model/types';
 import { addObjects, duplicateObjs, makeShape, removeObjects, updateObjects } from '../src/model/doc';
 import { History } from '../src/model/history';
-import { defaultParams, normalizeParams, shapeSize, SHAPE_KINDS, SHAPES } from '../src/model/shapes';
+import { defaultParams, MORE_KINDS, normalizeParams, shapeSize, SHAPE_KINDS, SHAPES } from '../src/model/shapes';
 import { snap } from '../src/geom/snap';
 import { loadKernel } from '../src/geom/kernel';
 import { buildShapeMesh, meshBounds, shapeKey } from '../src/geom/meshes';
@@ -61,7 +61,7 @@ describe('shapes', () => {
 
   it('every shape builds a valid solid on z = 0 whose bounds match its size', async () => {
     const k = await loadKernel();
-    const variants = SHAPE_KINDS.flatMap((kind) => [defaultParams(kind), { ...defaultParams(kind), n: 5, r: 4, top: 8, wall: 3 }].map((p) => [kind, p] as const));
+    const variants = [...SHAPE_KINDS, ...MORE_KINDS].flatMap((kind) => [defaultParams(kind), { ...defaultParams(kind), n: 5, r: 4, top: 8, wall: 3 }].map((p) => [kind, p] as const));
     for (const [kind, p] of variants) {
       const m = SHAPES[kind].build(k, normalizeParams(kind, p));
       expect(m.status(), kind).toBe('NoError');

@@ -8,7 +8,7 @@ import type { Vec3 } from './geom/vec';
 import { History } from './model/history';
 import { emptyDoc, type Doc, type Obj, type ShapeKind, type ShapeObj } from './model/types';
 import {
-  alignObjs, duplicateObjs, editLevel, groupObjs, levelMatrix, levelObjects, mapIds, paint, ungroupObjs, type AlignAt,
+  alignObjs, arrayObjs, duplicateObjs, type ArraySpec, editLevel, groupObjs, levelMatrix, levelObjects, mapIds, paint, ungroupObjs, type AlignAt,
 } from './model/doc';
 import { boxOf, clean, mirrorObj, rotateWorld, worldBox, type Axis } from './geom/transform';
 import { InputRouter } from './input/router';
@@ -79,6 +79,10 @@ export class App {
   readonly addMode = signal(false);
   /** Box-selection rectangle in canvas pixels while dragging. */
   readonly marquee = signal<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  /** Array being set up (previewed live), if any. */
+  readonly arrayDraft = signal<ArraySpec | null>(null);
+  private arraySel: string[] = [];
+  private arrayCopies: string[] = [];
   private historyVersion = signal(0);
   readonly canUndo = computed(() => (this.historyVersion.value, this.history.canUndo));
   readonly canRedo = computed(() => (this.historyVersion.value, this.history.canRedo));
@@ -164,6 +168,7 @@ export class App {
   }
 
   undo(): void {
+    this.cancelArray();
     this.tool.cancel();
     this.setTool(this.selectTool);
     const prev = this.history.undo(this.doc.value);
@@ -171,6 +176,7 @@ export class App {
   }
 
   redo(): void {
+    this.cancelArray();
     this.tool.cancel();
     this.setTool(this.selectTool);
     const next = this.history.redo(this.doc.value);
@@ -222,8 +228,32 @@ export class App {
   deleteSelection(): void {
     if (!this.selection.value.length) return;
     const set = new Set(this.selection.value);
-    this.commitLevel((objs) => objs.filter((o) => !set.has(o.id)));
-    this.select([]);
+    const locked = this.selected.filter((o) => o.locked).map((o) => o.id);
+    this.commitLevel((objs) => objs.filter((o) => !set.has(o.id) || o.locked));
+    this.select(locked);
+    if (locked.length) this.toast('Locked objects were kept');
+  }
+
+  /** Change one object of the current level (undoable), even if locked. */
+  editObj(id: string, fn: (o: Obj) => Obj): void {
+    this.commitLevel((objs) => mapIds(objs, [id], fn));
+  }
+
+  rename(id: string, name: string): void {
+    const n = name.trim();
+    this.editObj(id, (o) => {
+      const { name: _old, ...rest } = o;
+      return (n ? { ...rest, name: n } : rest) as Obj;
+    });
+  }
+
+  setHidden(id: string, hidden: boolean): void {
+    this.editObj(id, (o) => ({ ...o, hidden }));
+    if (hidden) this.select(this.selection.value.filter((s) => s !== id));
+  }
+
+  setLocked(id: string, locked: boolean): void {
+    this.editObj(id, (o) => ({ ...o, locked }));
   }
 
   duplicateSelection(): void {
@@ -299,6 +329,42 @@ export class App {
 
   alignSelection(axis: Axis, at: AlignAt): void {
     this.commitLevel((objs) => alignObjs(objs, this.selection.value, axis, at));
+  }
+
+  /** Start setting up an array of the selection (previewed live). */
+  openArray(): void {
+    const sel = this.selection.value;
+    if (!sel.length || this.arrayDraft.value) return;
+    const width = boxOf(this.selected).getSize(new THREE.Vector3()).x || 20;
+    const grid = this.doc.value.settings.grid || 1;
+    const step = Math.ceil((width + grid) / grid) * grid;
+    this.arraySel = [...sel];
+    this.beginGesture();
+    this.setArray({ kind: 'linear', count: 3, step: [step, 0, 0] });
+  }
+
+  setArray(spec: ArraySpec): void {
+    const base = this.gestureBase;
+    if (!base) return;
+    this.arrayDraft.value = spec;
+    this.preview(this.levelEdit(base, (objs) => {
+      const r = arrayObjs(objs, this.arraySel, spec);
+      this.arrayCopies = r.ids;
+      return r.objs;
+    }));
+  }
+
+  applyArray(): void {
+    if (!this.arrayDraft.value) return;
+    this.endGesture();
+    this.arrayDraft.value = null;
+    this.select([...this.arraySel, ...this.arrayCopies]);
+  }
+
+  cancelArray(): void {
+    if (!this.arrayDraft.value) return;
+    this.cancelGesture();
+    this.arrayDraft.value = null;
   }
 
   /** Edit the parts of a group. */
@@ -378,6 +444,10 @@ export class App {
   escape(): void {
     if (this.keypad.value) {
       this.keypad.value = null;
+      return;
+    }
+    if (this.arrayDraft.value) {
+      this.cancelArray();
       return;
     }
     if (this.tool !== this.selectTool) {

@@ -4,6 +4,7 @@ import type { ShapeKind } from '../model/types';
 import { makeShape, nextColor } from '../model/doc';
 import { snap } from '../geom/snap';
 import { clean, rotForNormal } from '../geom/transform';
+import { SHAPES, SINK_OVERSHOOT, defaultParams, shapeSize } from '../model/shapes';
 import type { Vec3 } from '../geom/vec';
 
 /** Snap the in-plane coordinates of a point on an axis-aligned face. */
@@ -44,10 +45,13 @@ export class PlaceTool implements Tool {
     if (!s) return null;
     const n = s.normal.toArray() as Vec3;
     const upright = s.normal.z > 0.999;
-    return {
-      pos: snapOnFace(s.point.toArray() as Vec3, n, this.app.grid()),
-      rot: upright ? [0, 0, 0] : rotForNormal(n),
-    };
+    let pos = snapOnFace(s.point.toArray() as Vec3, n, this.app.grid());
+    // Hole shapes go into the face, their top just above it.
+    if (SHAPES[this.kind].sink) {
+      const depth = shapeSize(this.kind, defaultParams(this.kind))[2] - SINK_OVERSHOOT;
+      pos = pos.map((v, i) => clean(v - n[i] * depth, 4)) as Vec3;
+    }
+    return { pos, rot: upright ? [0, 0, 0] : rotForNormal(n) };
   }
 
   /** Move the ghost; null removes it. */

@@ -292,6 +292,8 @@ Each milestone ends with something usable on the live site.
 | M3 | Holes, groups (enter/leave), boolean evaluation with cache, align, mirror (moved from M2: it only matters once groups or asymmetric shapes exist) | A box with a hole in it, grouped and moved as one |
 | M4 | Save/open file, STL + 3MF export, PNG, PWA install | A model goes from tablet to slicer |
 | M5 | Remaining shapes (tube, cone, wedge, prism, torus, box radius), measure, multi-select polish, tablet tuning pass | v1 feature list complete |
+| M6 | From §3.2: linear and circular arrays; profile shapes (slot, L, U, T) and a counterbored screw hole that sinks into the face it is placed on; parts list with select, rename, show/hide, lock | Repeated features and standard holes take a few taps; parts can be found and hidden |
+| M7 (later) | Shell, import STL, several scenes in the browser, section view | — |
 
 ## 8. Testing
 

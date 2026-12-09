@@ -89,3 +89,26 @@ describe('mirror', () => {
     expect(new THREE.Matrix4().copy(objMatrix(mg)).determinant()).toBeCloseTo(1);
   });
 });
+
+import { arrayObjs, arrayStepAngle } from '../src/model/doc';
+describe('arrays', () => {
+  it('linear copies at a step', () => {
+    const a = box(0, 0);
+    const r = arrayObjs([a], [a.id], { kind: 'linear', count: 4, step: [15, 0, 2] });
+    expect(r.objs.map((o) => o.pos)).toEqual([[0, 0, 0], [15, 0, 2], [30, 0, 4], [45, 0, 6]]);
+    expect(new Set(r.objs.map((o) => o.id)).size).toBe(4);
+  });
+
+  it('circular copies around a centre, facing outwards', () => {
+    const a = box(20, 0);
+    const r = arrayObjs([a], [a.id], { kind: 'circular', count: 4, angle: 360, center: [0, 0] });
+    const ps = r.objs.map((o) => o.pos.map((v) => Math.round(v) + 0));
+    expect(ps).toEqual([[20, 0, 0], [0, 20, 0], [-20, 0, 0], [0, -20, 0]]);
+    expect(r.objs[1].rot[2]).toBeCloseTo(90);
+  });
+
+  it('spreads a full turn evenly and a partial sweep end to end', () => {
+    expect(arrayStepAngle(6, 360)).toBe(60);
+    expect(arrayStepAngle(3, 90)).toBe(45);
+  });
+});

@@ -30,6 +30,13 @@ export interface ShapeDef {
    * parameter is scaled in proportion.
    */
   axes: { x: string; y: string; z: string };
+  /** New objects of this kind start as holes. */
+  defaultMode?: 'hole';
+  /**
+   * Placed into the face it is dropped on (top flush with the surface plus
+   * a little overshoot) instead of standing on it.
+   */
+  sink?: boolean;
   /** Size along local x, y, z (default: the axis parameters). */
   size?(p: Record<string, number>): Vec3;
   /** Build the solid in local coordinates. Caller owns (deletes) the result. */
@@ -105,15 +112,7 @@ export const SHAPES: Record<ShapeKind, ShapeDef> = {
     params: [size('w', 'Width', 20), size('d', 'Depth', 20), size('h', 'Height', 20)],
     axes: { x: 'w', y: 'd', z: 'h' },
     // A ramp: full height at the back (+y), down to nothing at the front.
-    build: (k, p) => {
-      const tri = new k.CrossSection([[[-p.d / 2, 0], [p.d / 2, 0], [p.d / 2, p.h]]]);
-      const prism = tri.extrude(p.w);
-      tri.delete();
-      // (a, b, c) → (c − w/2, a, b): profile in the YZ plane, extruded along X.
-      const m = prism.transform([0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, -p.w / 2, 0, 0, 1]);
-      prism.delete();
-      return m;
-    },
+    build: (k, p) => extrudeYZ(k, [[-p.d / 2, 0], [p.d / 2, 0], [p.d / 2, p.h]], p.w),
   },
   prism: {
     kind: 'prism',
@@ -150,7 +149,102 @@ export const SHAPES: Record<ShapeKind, ShapeDef> = {
       return m;
     },
   },
+  slot: {
+    kind: 'slot',
+    label: 'Slot',
+    params: [size('l', 'Length', 30), size('w', 'Width', 8), size('h', 'Height', 10)],
+    axes: { x: 'l', y: 'w', z: 'h' },
+    build: (k, p) => {
+      const r = p.w / 2;
+      const x = Math.max(0, p.l / 2 - r);
+      const ends = [k.CrossSection.circle(r, CIRCLE_SEGMENTS).translate([-x, 0]), k.CrossSection.circle(r, CIRCLE_SEGMENTS).translate([x, 0])];
+      const outline = k.CrossSection.hull(ends);
+      const m = outline.extrude(p.h);
+      for (const c of [...ends, outline]) c.delete();
+      return m;
+    },
+    size: (p) => [Math.max(p.l, p.w), p.w, p.h],
+  },
+  angle: {
+    kind: 'angle',
+    label: 'L-profile',
+    params: [size('l', 'Length', 40), size('w', 'Width', 20), size('h', 'Height', 20), size('t', 'Thickness', 3)],
+    axes: { x: 'l', y: 'w', z: 'h' },
+    build: (k, p) => {
+      const t = wall(p.t, p.w, p.h);
+      const [a, b] = [-p.w / 2, p.w / 2];
+      return extrudeYZ(k, [[a, 0], [b, 0], [b, t], [a + t, t], [a + t, p.h], [a, p.h]], p.l);
+    },
+  },
+  channel: {
+    kind: 'channel',
+    label: 'U-profile',
+    params: [size('l', 'Length', 40), size('w', 'Width', 20), size('h', 'Height', 15), size('t', 'Thickness', 2)],
+    axes: { x: 'l', y: 'w', z: 'h' },
+    build: (k, p) => {
+      const t = wall(p.t, p.w / 2, p.h);
+      const [a, b] = [-p.w / 2, p.w / 2];
+      return extrudeYZ(k, [[a, 0], [b, 0], [b, p.h], [b - t, p.h], [b - t, t], [a + t, t], [a + t, p.h], [a, p.h]], p.l);
+    },
+  },
+  tee: {
+    kind: 'tee',
+    label: 'T-profile',
+    params: [size('l', 'Length', 40), size('w', 'Width', 20), size('h', 'Height', 20), size('t', 'Thickness', 3)],
+    axes: { x: 'l', y: 'w', z: 'h' },
+    // Stem standing on the floor, flange on top.
+    build: (k, p) => {
+      const t = wall(p.t, p.w, p.h);
+      const [a, b] = [-p.w / 2, p.w / 2];
+      return extrudeYZ(k, [[-t / 2, 0], [t / 2, 0], [t / 2, p.h - t], [b, p.h - t], [b, p.h], [a, p.h], [a, p.h - t], [-t / 2, p.h - t]], p.l);
+    },
+  },
+  screw: {
+    kind: 'screw',
+    label: 'Screw hole',
+    params: [
+      size('dia', 'Hole diameter', 3.4),
+      size('head', 'Head diameter', 6.5, 0),
+      size('headDepth', 'Head depth', 3.5, 0),
+      size('h', 'Depth', 12),
+    ],
+    axes: { x: 'head', y: 'head', z: 'h' },
+    defaultMode: 'hole',
+    sink: true,
+    size: (p) => [Math.max(p.dia, p.head), Math.max(p.dia, p.head), p.h],
+    // Shaft from the bottom, counterbore for the head at the top.
+    build: (k, p) => {
+      const shaft = k.Manifold.cylinder(p.h, p.dia / 2, p.dia / 2, CIRCLE_SEGMENTS, false);
+      const depth = Math.min(p.headDepth, p.h);
+      if (p.head <= p.dia || depth <= 0) return shaft;
+      const head = k.Manifold.cylinder(depth, p.head / 2, p.head / 2, CIRCLE_SEGMENTS, false).translate([0, 0, p.h - depth]);
+      const m = shaft.add(head);
+      shaft.delete();
+      head.delete();
+      return m;
+    },
+  },
 };
+
+/** How far a sunk shape sticks out of the face, so cuts never leave a skin. */
+export const SINK_OVERSHOOT = 0.5;
+
+/**
+ * Extrude a profile drawn in the YZ plane (y across, z up) along X,
+ * centred on x = 0, so the result is symmetric across x = 0.
+ */
+function extrudeYZ(k: Kernel, profile: [number, number][], length: number): Manifold {
+  const cs = new k.CrossSection([profile]);
+  const prism = cs.extrude(length);
+  cs.delete();
+  // (a, b, c) → (c − length/2, a, b)
+  const m = prism.transform([0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, -length / 2, 0, 0, 1]);
+  prism.delete();
+  return m;
+}
+
+/** Keep a wall thickness valid for a profile of width w and height h. */
+const wall = (t: number, ...limits: number[]) => Math.max(0.1, Math.min(t, ...limits.map((l) => l - 0.1)));
 
 /**
  * Regular polygon with a flat facing -y (so it sits flat on a face in front
@@ -168,6 +262,8 @@ function polygon(n: number, flats: number): [number, number][] {
 
 /** Order of the shape library. */
 export const SHAPE_KINDS: ShapeKind[] = ['box', 'cylinder', 'sphere', 'tube', 'cone', 'wedge', 'prism', 'torus'];
+/** Shown under "More" in the library. */
+export const MORE_KINDS: ShapeKind[] = ['slot', 'angle', 'channel', 'tee', 'screw'];
 
 export function defaultParams(kind: ShapeKind): Record<string, number> {
   return Object.fromEntries(SHAPES[kind].params.map((d) => [d.key, d.default]));

@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { Ruler, Axis3d, ListChecks, Box, Circle, CircleDot, Cone, Copy, Cylinder, Donut, Hexagon, TriangleRight, Eye, EyeOff, Group, Magnet, Maximize, PanelRight, PanelTop, Redo2, Square, SquareDashed, Trash2, Undo2, Ungroup, X } from 'lucide-preact';
+import { Ruler, Axis3d, ListChecks, ListTree, Box, Copy, Grid3x3, MoreHorizontal, Eye, EyeOff, Group, Magnet, Maximize, PanelRight, PanelTop, Redo2, Square, SquareDashed, Trash2, Undo2, Ungroup, X } from 'lucide-preact';
 import { App as Controller } from '../app';
 import type { ShapeKind } from '../model/types';
-import { SHAPES, SHAPE_KINDS } from '../model/shapes';
+import { MORE_KINDS, SHAPES, SHAPE_KINDS } from '../model/shapes';
+import { SHAPE_ICONS } from './shapeIcons';
 import { Keypad } from './Keypad';
 import { Properties } from './Properties';
 import { FileMenu } from './FileMenu';
+import { ArrayPanel } from './ArrayPanel';
+import { PartsPanel } from './PartsPanel';
 
 function Button(props: {
   label: string; onClick?: () => void; onPointerDown?: (e: PointerEvent) => void;
@@ -50,40 +53,53 @@ function SnapButton({ app }: { app: Controller }) {
   );
 }
 
-const SHAPE_ICONS: Record<ShapeKind, typeof Box> = {
-  box: Box, cylinder: Cylinder, sphere: Circle, tube: CircleDot, cone: Cone, wedge: TriangleRight, prism: Hexagon, torus: Donut,
-};
+function ShapeButton({ app, kind, onStart }: { app: Controller; kind: ShapeKind; onStart?: () => void }) {
+  const Icon = SHAPE_ICONS[kind];
+  return (
+    <Button
+      label={SHAPES[kind].label}
+      disabled={app.status.value !== 'ready'}
+      active={app.placing.value === kind}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault(); // keep the pointer free to drag onto the canvas
+        (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
+        onStart?.();
+        app.startPlace(kind, e);
+      }}
+    >
+      <Icon size={26} />
+    </Button>
+  );
+}
 
 function Library({ app }: { app: Controller }) {
-  const ready = app.status.value === 'ready';
+  const [more, setMore] = useState(false);
+  const moreActive = more || MORE_KINDS.includes(app.placing.value as ShapeKind);
+  useEffect(() => {
+    if (!more) return;
+    const close = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement).closest?.('.library')) setMore(false);
+    };
+    window.addEventListener('pointerdown', close, true);
+    return () => window.removeEventListener('pointerdown', close, true);
+  }, [more]);
   return (
     <aside class="library" aria-label="Shapes">
-      {SHAPE_KINDS.map((kind) => {
-        const Icon = SHAPE_ICONS[kind];
-        return (
-          <Button
-            key={kind}
-            label={SHAPES[kind].label}
-            disabled={!ready}
-            active={app.placing.value === kind}
-            onPointerDown={(e) => {
-              if (e.button !== 0) return;
-              e.preventDefault(); // keep the pointer free to drag onto the canvas
-              (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
-              app.startPlace(kind, e);
-            }}
-          >
-            <Icon size={26} />
-          </Button>
-        );
-      })}
+      {SHAPE_KINDS.map((kind) => <ShapeButton key={kind} app={app} kind={kind} />)}
+      <Button label="More" active={moreActive} onClick={() => setMore(!more)}><MoreHorizontal size={26} /></Button>
+      {more && (
+        <div class="flyout" role="menu" aria-label="More shapes">
+          {MORE_KINDS.map((kind) => <ShapeButton key={kind} app={app} kind={kind} onStart={() => setTimeout(() => setMore(false))} />)}
+        </div>
+      )}
     </aside>
   );
 }
 
 function ContextBar({ app }: { app: Controller }) {
   const n = app.selection.value.length;
-  if (!n) return null;
+  if (!n || app.arrayDraft.value) return null;
   const one = app.selectedObj.value;
   const objs = app.levelObjs.value.filter((o) => app.selection.value.includes(o.id));
   const holes = objs.every((o) => o.mode === 'hole');
@@ -95,6 +111,7 @@ function ContextBar({ app }: { app: Controller }) {
       {one?.kind === 'group' && <Button label="Ungroup" onClick={() => app.ungroupSelection()}><Ungroup size={20} /></Button>}
       <Button label={holes ? 'Solid' : 'Hole'} active={holes} onClick={() => app.toggleHole()}><SquareDashed size={20} /></Button>
       <Button label="Duplicate" onClick={() => app.duplicateSelection()}><Copy size={20} /></Button>
+      <Button label="Array" onClick={() => app.openArray()}><Grid3x3 size={20} /></Button>
       <Button label="Delete" onClick={() => app.deleteSelection()}><Trash2 size={20} /></Button>
       <Button label="Done" onClick={() => { app.select([]); app.addMode.value = false; }}><X size={20} /></Button>
     </div>
@@ -104,6 +121,7 @@ function ContextBar({ app }: { app: Controller }) {
 export function App() {
   const host = useRef<HTMLDivElement>(null);
   const [app, setApp] = useState<Controller | null>(null);
+  const [parts, setParts] = useState(false);
 
   useEffect(() => {
     const a = new Controller(host.current!);
@@ -133,6 +151,7 @@ export function App() {
               <Button label="Redo" disabled={!app.canRedo.value} onClick={() => app.redo()}><Redo2 size={20} /></Button>
             </div>
             <div class="group">
+              <Button label="Parts" active={parts} onClick={() => setParts(!parts)}><ListTree size={20} /></Button>
               <Button label="Measure" active={app.toolId.value === 'measure'} onClick={() => app.toggleMeasure()}><Ruler size={20} /></Button>
               <SnapButton app={app} />
               <Button label={app.doc.value.settings.showHoles ? 'Holes shown' : 'Holes hidden'} active={app.doc.value.settings.showHoles}
@@ -169,7 +188,9 @@ export function App() {
             return <div class="marquee" style={{ left: Math.min(m.x0, m.x1), top: Math.min(m.y0, m.y1), width: Math.abs(m.x1 - m.x0), height: Math.abs(m.y1 - m.y0) }} />;
           })()}
           {app && <ContextBar app={app} />}
-          {app && <Properties app={app} />}
+          {app && !app.arrayDraft.value && <Properties app={app} />}
+          {app && <ArrayPanel app={app} />}
+          {app && parts && <PartsPanel app={app} onClose={() => setParts(false)} />}
         </main>
       </div>
       {app && <Keypad app={app} />}
