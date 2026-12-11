@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { closestOnLine, resize, rotateWorld, rotForNormal, worldBox } from '../src/geom/transform';
+import { closestOnLine, facingPlane, floorBelowRay, resize, rotateWorld, rotForNormal, worldBox } from '../src/geom/transform';
 import { makeShape } from '../src/model/doc';
 import type { ShapeObj } from '../src/model/types';
 
@@ -72,3 +72,21 @@ describe('snapOnFace', () => {
     expect(snapOnFace([10.0004, 7.4, 13], [1, 0, 0], 5)).toEqual([10, 5, 15]);
   });
 });
+
+describe('floor point in side views', () => {
+  it('drops a level ray to the floor at the depth of the target', () => {
+    // Orthographic front view: every ray runs along +Y and never meets the floor.
+    const ray = new THREE.Ray(new THREE.Vector3(12, -500, 30), new THREE.Vector3(0, 1, 0));
+    expect(ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3())).toBeNull();
+    const p = floorBelowRay(ray, new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 7, 10));
+    expect(arr(p!)).toEqual([12, 7, 0]);
+  });
+
+  it('has no facing plane when looking straight down', () => {
+    expect(facingPlane(new THREE.Vector3(0, 0, -1), new THREE.Vector3())).toBeNull();
+    const pl = facingPlane(new THREE.Vector3(1, 0, -0.2), new THREE.Vector3(5, 0, 0))!;
+    expect(arr(pl.normal)).toEqual([1, 0, 0]);
+    expect(pl.distanceToPoint(new THREE.Vector3(5, 3, 9))).toBeCloseTo(0);
+  });
+});
+

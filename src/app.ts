@@ -10,7 +10,7 @@ import { emptyDoc, type Doc, type Obj, type ShapeKind, type ShapeObj } from './m
 import {
   alignObjs, duplicateObjs, editLevel, groupObjs, levelMatrix, levelObjects, mapIds, paint, ungroupObjs, type AlignAt,
 } from './model/doc';
-import { boxOf, clean, mirrorObj, rotateWorld, worldBox, type Axis } from './geom/transform';
+import { boxOf, clean, floorBelowRay, mirrorObj, rotateWorld, worldBox, type Axis } from './geom/transform';
 import { InputRouter } from './input/router';
 import { SelectTool } from './tools/selectTool';
 import { PlaceTool } from './tools/placeTool';
@@ -98,6 +98,11 @@ export class App {
     this.selectTool = new SelectTool(this);
     this.tool = this.selectTool;
     new InputRouter(this);
+    // "Select more" ends with the selection, so it can't stay on unseen
+    // once the context bar (its only switch) disappears.
+    effect(() => {
+      if (!this.selection.value.length) this.addMode.value = false;
+    });
     void this.init();
   }
 
@@ -177,7 +182,9 @@ export class App {
     if (next) this.restore(next);
   }
 
-  private restore(d: Doc) {
+  private restore(snapshot: Doc) {
+    // Settings (snap step, show holes) are not undo steps: keep the current ones.
+    const d: Doc = { ...snapshot, settings: this.doc.value.settings };
     batch(() => {
       this.doc.value = d;
       // Leave groups that no longer exist.
@@ -446,6 +453,13 @@ export class App {
     this.select([id]);
   }
 
+  /** Close the keypad and stop any tool in progress (before replacing the document). */
+  private stopInteraction(): void {
+    this.keypad.value = null;
+    this.tool.cancel();
+    this.setTool(this.selectTool);
+  }
+
   private setTool(t: Tool) {
     this.tool = t;
     this.toolId.value = t.id;
@@ -501,24 +515,38 @@ export class App {
     return { point: new THREE.Vector3(...f), normal: new THREE.Vector3(0, 0, 1).transformDirection(this.levelInv.value), id: null };
   }
 
-  /** Height (level z) of whatever is directly below a level point; floor if nothing. */
-  supportBelow(p: THREE.Vector3, exclude?: ReadonlySet<string>): number {
+  /**
+   * Height (level z) of whatever is directly below a level point; floor if
+   * nothing. With `fromTop`, the highest surface anywhere above or below
+   * the point's x/y.
+   */
+  supportBelow(p: THREE.Vector3, exclude?: ReadonlySet<string>, fromTop = false): number {
     const w = this.toWorld(p);
     let z = 0;
     if (this.scene) {
       const objs = this.scene.pickables().filter((m) => !exclude?.has(m.userData.id));
-      const rc = new THREE.Raycaster(new THREE.Vector3(w.x, w.y, w.z + 0.01), new THREE.Vector3(0, 0, -1));
+      const rc = new THREE.Raycaster(new THREE.Vector3(w.x, w.y, fromTop ? 1e5 : w.z + 0.01), new THREE.Vector3(0, 0, -1));
       const hit = rc.intersectObjects(objs, false)[0];
       if (hit) z = Math.max(0, hit.point.z);
     }
     return this.toLevel(new THREE.Vector3(w.x, w.y, z)).z;
   }
 
-  /** Point on the world floor (z = 0) under a canvas pixel, in the level frame. */
+  /**
+   * Point on the world floor (z = 0) under a canvas pixel, in the level
+   * frame. Where the ray misses the floor or meets it too far away (side
+   * views), the point below the pointer at the depth of the view's centre.
+   */
   floorPoint(px: [number, number]): Vec3 | null {
-    const p = this.vp.ray(px).intersectPlane(FLOOR, new THREE.Vector3());
-    if (!p || p.distanceTo(this.vp.camera.position) > MAX_FLOOR_DIST) return null;
-    return this.toLevel(p).toArray() as Vec3;
+    const ray = this.vp.ray(px);
+    const cam = this.vp.camera.position;
+    const maxDist = Math.max(MAX_FLOOR_DIST, 4 * cam.distanceTo(this.vp.controls.target));
+    let p = ray.intersectPlane(FLOOR, new THREE.Vector3());
+    if (!p || p.distanceTo(cam) > maxDist) {
+      const forward = this.vp.camera.getWorldDirection(new THREE.Vector3());
+      p = floorBelowRay(ray, forward, this.vp.controls.target);
+    }
+    return p ? (this.toLevel(p).toArray() as Vec3) : null;
   }
 
   // ── Files ────────────────────────────────────────────────
@@ -532,7 +560,7 @@ export class App {
 
   /** Start over with an empty scene (undoable). */
   newScene(): void {
-    this.escape();
+    this.stopInteraction();
     batch(() => {
       this.path.value = [];
       this.selection.value = [];
@@ -549,15 +577,18 @@ export class App {
   async openFile(file?: File): Promise<void> {
     const f = file ?? (await pickFile('.json,application/json'));
     if (!f) return;
-    let doc: Doc | null = null;
+    let parsed: ReturnType<typeof parseDoc> = null;
     try {
-      doc = parseDoc(JSON.parse(await f.text()));
+      parsed = parseDoc(JSON.parse(await f.text()));
     } catch { /* not JSON */ }
-    if (!doc) {
+    if (!parsed) {
       this.toast('That is not a SimpleCad file');
       return;
     }
-    const d = doc;
+    const d = parsed.doc;
+    // A tool in progress still holds the old document: stop it first.
+    this.stopInteraction();
+    if (parsed.skipped) this.toast(`${parsed.skipped} object${parsed.skipped > 1 ? 's' : ''} could not be read and ${parsed.skipped > 1 ? 'were' : 'was'} left out`, 5000);
     batch(() => {
       this.path.value = [];
       this.selection.value = [];

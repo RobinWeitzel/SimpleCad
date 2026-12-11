@@ -60,9 +60,11 @@ export class SceneView {
     const seen = new Set<string>();
     const holes = objs.filter((o) => o.mode === 'hole' && !o.hidden);
     for (const o of objs) {
+      const cutters = o.mode === 'solid' ? safe(() => overlapping(o, holes), []) : [];
+      const built = safe(() => this.cache.get(this.kernel, o, cutters), null, o);
+      if (!built) continue; // not drawn (and its old node removed below)
       seen.add(o.id);
-      const cutters = o.mode === 'solid' ? overlapping(o, holes) : [];
-      const { key, mesh } = this.cache.get(this.kernel, o, cutters);
+      const { key, mesh } = built;
       const n = this.nodes.get(o.id);
       if (!n) this.create(o, key, mesh);
       else if (n.obj !== o || n.key !== key) this.update(n, o, key, mesh);
@@ -185,7 +187,9 @@ export class SceneView {
       const holes = objs.filter((o) => o.mode === 'hole' && !o.hidden && o.id !== path[d]);
       for (const o of objs) {
         if (o.id === path[d] || o.hidden || o.mode === 'hole') continue;
-        const { key: k, mesh } = this.cache.get(this.kernel, o, overlapping(o, holes));
+        const built = safe(() => this.cache.get(this.kernel, o, overlapping(o, holes)), null, o);
+        if (!built) continue;
+        const { key: k, mesh } = built;
         const g = this.acquire(k, mesh);
         const root = new THREE.Group();
         root.userData.key = k;
@@ -248,12 +252,25 @@ export class SceneView {
   }
 }
 
+/**
+ * Run `fn`, returning `fallback` if it throws: one object that can't be
+ * built must never stop the rest of the scene from drawing.
+ */
+function safe<T>(fn: () => T, fallback: T, o?: Obj): T {
+  try {
+    return fn();
+  } catch (err) {
+    console.error('could not build object', o?.id, err);
+    return fallback;
+  }
+}
+
 /** Identity of everything outside the edited group, for change detection. */
 function outsideKey(doc: Doc, path: string[]): string {
   const parts: string[] = [];
   for (let d = 0; d < path.length; d++) {
     const objs = levelObjects(doc, path.slice(0, d)) ?? [];
-    for (const o of objs) parts.push(o.id === path[d] ? `[${o.pos}|${o.rot}]` : o.hidden ? '' : geometryKey(o));
+    for (const o of objs) parts.push(o.id === path[d] ? `[${o.pos}|${o.rot}]` : o.hidden ? '' : safe(() => geometryKey(o), `!${o.id}`));
   }
   return parts.join(';');
 }

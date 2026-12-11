@@ -1,18 +1,17 @@
 import { get, set } from 'idb-keyval';
-import { emptyDoc, DEFAULT_SETTINGS, type Doc } from '../model/types';
+import type { Doc } from '../model/types';
+import { sanitizeDoc, type ParseResult } from '../model/validate';
 
 const KEY = 'simplecad.doc';
 
-/** Parse and validate a stored/opened document; null if it isn't one. */
-export function parseDoc(data: unknown): Doc | null {
-  const d = data as Partial<Doc> | null;
-  if (!d || d.format !== 'simplecad' || d.version !== 1 || !Array.isArray(d.objects)) return null;
-  return { ...emptyDoc(), objects: d.objects, settings: { ...DEFAULT_SETTINGS, ...d.settings } };
+/** Parse and repair a stored/opened document; null if it isn't one. */
+export function parseDoc(data: unknown): ParseResult | null {
+  return sanitizeDoc(data);
 }
 
 export async function loadAutosave(): Promise<Doc | null> {
   try {
-    return parseDoc(await get(KEY));
+    return parseDoc(await get(KEY))?.doc ?? null;
   } catch {
     return null;
   }

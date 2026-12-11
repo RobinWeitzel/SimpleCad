@@ -192,7 +192,7 @@ export class MeshCache {
 
   get(k: Kernel, o: Obj, cutters: Obj[]): { key: string; mesh: ColoredMesh } {
     const key = geometryKey({ ...o, pos: [0, 0, 0], rot: [0, 0, 0] }) +
-      (cutters.length ? '-' + cutters.map((h) => geometryKey(relative(o, h))).join(';') : '');
+      (cutters.length ? '-' + cutters.map((h) => cutterKey(o, h)).join(';') : '');
     let mesh = this.map.get(key);
     if (mesh) {
       this.map.delete(key);
@@ -205,12 +205,21 @@ export class MeshCache {
   }
 }
 
-/** A cutter's placement relative to the object it cuts (for cache keys). */
-function relative(o: Obj, h: Obj): Obj {
+/**
+ * Cache key of a cutter: its content plus its placement relative to the
+ * object it cuts. The rotation is the full quaternion with w ≥ 0 (q and −q
+ * are the same turn); x, y, z alone can't tell +θ from −θ.
+ */
+export function cutterKey(o: Obj, h: Obj): string {
   const m = objMatrix(o).invert().multiply(objMatrix(h));
   const p = new THREE.Vector3();
   const q = new THREE.Quaternion();
   m.decompose(p, q, new THREE.Vector3());
-  const r = (v: number) => Math.round(v * 1e4) / 1e4;
-  return { ...h, pos: [r(p.x), r(p.y), r(p.z)], rot: [r(q.x), r(q.y), r(q.z)] };
+  if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+  const r = (v: number) => {
+    const x = Math.round(v * 1e4) / 1e4;
+    return Object.is(x, -0) ? 0 : x;
+  };
+  const shape = geometryKey({ ...h, pos: [0, 0, 0], rot: [0, 0, 0] });
+  return `${shape}@${[p.x, p.y, p.z].map(r).join(',')}|${[q.x, q.y, q.z, q.w].map(r).join(',')}`;
 }

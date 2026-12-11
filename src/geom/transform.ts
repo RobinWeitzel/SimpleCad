@@ -156,3 +156,24 @@ export function closestOnLine(p: THREE.Vector3, d: THREE.Vector3, ray: THREE.Ray
   if (Math.abs(den) < 1e-9) return null; // looking along the line
   return (b * ray.direction.dot(w) - c * d.dot(w)) / den;
 }
+
+/**
+ * Vertical plane facing a view direction (its horizontal part) through a
+ * point; null when looking straight down or up.
+ */
+export function facingPlane(viewDir: THREE.Vector3, through: THREE.Vector3): THREE.Plane | null {
+  const n = new THREE.Vector3(viewDir.x, viewDir.y, 0);
+  if (n.lengthSq() < 1e-8) return null;
+  return new THREE.Plane().setFromNormalAndCoplanarPoint(n.normalize(), through);
+}
+
+/**
+ * Where a ray crosses the vertical plane through `target` facing the view,
+ * dropped to the floor (z = 0). Stands in for the floor point when the ray
+ * runs (nearly) parallel to the floor, as in front and side views.
+ */
+export function floorBelowRay(ray: THREE.Ray, viewDir: THREE.Vector3, target: THREE.Vector3): THREE.Vector3 | null {
+  const plane = facingPlane(viewDir, target);
+  const p = plane && ray.intersectPlane(plane, new THREE.Vector3());
+  return p ? p.setZ(0) : null;
+}

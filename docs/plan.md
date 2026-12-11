@@ -339,3 +339,12 @@ Each milestone ends with something usable on the live site.
 - Booleans run on the main thread; dragging a hole over a plate costs about
   8 ms per frame on a desktop. Move evaluation to a Web Worker if tablets
   stutter.
+- In front/side views (looking within ~15° of level, or when nothing is
+  behind the object), dragging slides the object sideways in a plane facing
+  the camera and rests it on the highest top below; placing on empty space
+  uses the floor below the pointer at the depth of the view's centre.
+- Opened and autosaved documents are checked and repaired on load
+  (`model/validate.ts`); unreadable objects are left out with a message, and
+  an object that still fails to build is skipped, never the whole scene.
+- Snap step and "show holes" are not undo steps: undo keeps the current
+  settings.
