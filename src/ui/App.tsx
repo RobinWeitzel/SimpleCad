@@ -2,17 +2,11 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import {
   Ruler,
+  ListTree,
   Axis3d,
   ListChecks,
   Box,
-  Circle,
-  CircleDot,
-  Cone,
   Copy,
-  Cylinder,
-  Donut,
-  Hexagon,
-  TriangleRight,
   Eye,
   EyeOff,
   Group,
@@ -29,10 +23,11 @@ import {
   X,
 } from 'lucide-preact';
 import { App as Controller } from '../app';
-import type { ShapeKind } from '../model/types';
 import { SHAPES, SHAPE_KINDS } from '../model/shapes';
 import { Keypad } from './Keypad';
 import { Properties } from './Properties';
+import { ObjectList } from './ObjectList';
+import { SHAPE_ICONS } from './icons';
 import { FileMenu } from './FileMenu';
 
 function Button(props: {
@@ -88,17 +83,6 @@ function SnapButton({ app }: { app: Controller }) {
     </Button>
   );
 }
-
-const SHAPE_ICONS: Record<ShapeKind, typeof Box> = {
-  box: Box,
-  cylinder: Cylinder,
-  sphere: Circle,
-  tube: CircleDot,
-  cone: Cone,
-  wedge: TriangleRight,
-  prism: Hexagon,
-  torus: Donut,
-};
 
 function Library({ app }: { app: Controller }) {
   const ready = app.status.value === 'ready';
@@ -215,6 +199,15 @@ export function App() {
               </Button>
             </div>
             <div class="group">
+              <Button
+                label="Objects"
+                active={app.showList.value}
+                onClick={() => {
+                  app.showList.value = !app.showList.value;
+                }}
+              >
+                <ListTree size={20} />
+              </Button>
               <Button label="Measure" active={app.toolId.value === 'measure'} onClick={() => app.toggleMeasure()}>
                 <Ruler size={20} />
               </Button>
@@ -283,6 +276,7 @@ export function App() {
               );
             })()}
           {app && <ContextBar app={app} />}
+          {app && <ObjectList app={app} />}
           {app && <Properties app={app} />}
         </main>
       </div>

@@ -44,6 +44,14 @@ export interface KeypadRequest {
 }
 
 const FLOOR = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+
+/** Set or clear an optional flag, leaving no `false` behind in saved files. */
+function setFlag(o: Obj, key: 'hidden' | 'locked', on: boolean): Obj {
+  if (!!o[key] === on) return o;
+  if (on) return { ...o, [key]: true };
+  const { [key]: _, ...rest } = o;
+  return rest as Obj;
+}
 /** Beyond this the floor is too close to the horizon to place on. */
 const MAX_FLOOR_DIST = 3000;
 
@@ -91,6 +99,8 @@ export class App {
   });
   /** Why snapping is suspended right now (Alt key, pen button, resting finger). */
   readonly snapOff = signal<ReadonlySet<string>>(new Set());
+  /** The object list panel is open. */
+  readonly showList = signal(false);
   /** Taps add to / remove from the selection (tablet stand-in for Shift). */
   readonly addMode = signal(false);
   /** Box-selection rectangle in canvas pixels while dragging. */
@@ -263,11 +273,32 @@ export class App {
     return this.levelObjs.value.filter((o) => set.has(o.id));
   }
 
+  /** Delete the selection, except locked objects. */
   deleteSelection(): void {
     if (!this.selection.value.length) return;
     const set = new Set(this.selection.value);
-    this.commitLevel((objs) => objs.filter((o) => !set.has(o.id)));
+    const locked = this.selected.filter((o) => o.locked).length;
+    this.commitLevel((objs) => objs.filter((o) => !set.has(o.id) || o.locked));
     this.select([]);
+    if (locked) this.toast(locked === 1 ? 'A locked object was kept' : `${locked} locked objects were kept`);
+  }
+
+  /** Select from the object list: replace, or toggle with `add` (or "Select more"). */
+  listSelect(id: string, add: boolean): void {
+    const sel = this.selection.value;
+    if (add || this.addMode.value) this.select(sel.includes(id) ? sel.filter((s) => s !== id) : [...sel, id]);
+    else this.select([id]);
+  }
+
+  /** Hide or show objects of the current level (one undo step). Hidden objects leave the selection. */
+  setHidden(ids: string[], hidden: boolean): void {
+    this.commitLevel((objs) => mapIds(objs, ids, (o) => setFlag(o, 'hidden', hidden)));
+    if (hidden) this.select(this.selection.value.filter((id) => !ids.includes(id)));
+  }
+
+  /** Lock objects against moving, resizing, editing and deleting, or unlock them (one undo step). */
+  setLocked(ids: string[], locked: boolean): void {
+    this.commitLevel((objs) => mapIds(objs, ids, (o) => setFlag(o, 'locked', locked)));
   }
 
   duplicateSelection(): void {

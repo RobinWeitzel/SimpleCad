@@ -196,6 +196,23 @@ export function Properties({ app }: { app: App }) {
           <ChevronRight size={18} />
         </button>
       </header>
+      {objs.some((x) => x.locked) && (
+        <p class="locked-note">
+          {objs.every((x) => x.locked) ? 'Locked' : 'Some are locked'}: changes leave {objs.length > 1 ? 'those' : 'it'} as{' '}
+          {objs.length > 1 ? 'they are' : 'it is'}.{' '}
+          <button
+            class="link"
+            onClick={() =>
+              app.setLocked(
+                objs.filter((x) => x.locked).map((x) => x.id),
+                false,
+              )
+            }
+          >
+            Unlock
+          </button>
+        </p>
+      )}
       {/* biome-ignore lint/a11y/useSemanticElements: a two-button switch, not a form fieldset */}
       <div class="segmented" role="group" aria-label="Solid or hole">
         <button class={!allHoles ? 'on' : ''} onClick={() => allHoles && app.toggleHole()}>
