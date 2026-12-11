@@ -21,6 +21,7 @@ import {
 } from './model/doc';
 import { boxOf, clean, floorBelowRay, mirrorObj, rotateWorld, worldBox, type Axis } from './geom/transform';
 import { InputRouter } from './input/router';
+import { screenAxes } from './geom/views';
 import { SelectTool } from './tools/selectTool';
 import { PlaceTool } from './tools/placeTool';
 import { MeasureTool } from './tools/measureTool';
@@ -418,6 +419,17 @@ export class App {
       ...o,
       pos: [clean(o.pos[0] + dx * step), clean(o.pos[1] + dy * step), clean(o.pos[2] + dz * step)],
     }));
+  }
+
+  /**
+   * Nudge by screen direction: `right`/`away` steps go along the floor axes
+   * closest to screen-right and to straight ahead for the current view.
+   */
+  nudgeOnScreen(right: number, away: number, up: number, big = false): void {
+    const f = this.vp.camera.getWorldDirection(new THREE.Vector3()).transformDirection(this.levelInv.value);
+    const ax = screenAxes([f.x, f.y, f.z]);
+    const d = [0, 1, 2].map((i) => right * ax.right[i] + away * ax.away[i]);
+    this.nudge(d[0], d[1], up, big);
   }
 
   /** Put the selection down so its lowest point is on the floor. */

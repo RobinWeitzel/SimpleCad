@@ -242,6 +242,7 @@ export class InputRouter {
       this.app.holdSnap('alt', true);
       return;
     }
+    // Left/right/up/down as seen on screen; PageUp/PageDown up and down.
     const arrows: Record<string, [number, number, number]> = {
       arrowleft: [-1, 0, 0],
       arrowright: [1, 0, 0],
@@ -252,7 +253,7 @@ export class InputRouter {
     };
     if (arrows[key] && !mod && this.app.selection.value.length) {
       e.preventDefault();
-      this.app.nudge(...arrows[key], e.shiftKey);
+      this.app.nudgeOnScreen(...arrows[key], e.shiftKey);
       return;
     }
     if (mod || e.altKey) return;

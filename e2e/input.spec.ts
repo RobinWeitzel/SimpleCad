@@ -159,3 +159,18 @@ test('dragging a hole across a plate cuts it where it is let go', async ({ page 
   expect(r.x).toBeGreaterThan(20);
   expect(r).toMatchObject({ pending: false, upToDate: true, z: -5 }); // a hole keeps its height
 });
+
+test('arrow keys move objects the way they look on screen', async ({ page }) => {
+  await setObjects(page, [box('b')]);
+  await page.evaluate(() => window.simplecad.select(['b']));
+  await view(page, 'right'); // looking along −X: screen-right is +Y, up-arrow moves away (−X)
+  await page.keyboard.press('ArrowRight');
+  expect((await objects(page))[0].pos).toEqual([0, 5, 0]);
+  await page.keyboard.press('ArrowUp');
+  expect((await objects(page))[0].pos).toEqual([-5, 5, 0]);
+  await page.keyboard.press('Shift+PageUp');
+  expect((await objects(page))[0].pos).toEqual([-5, 5, 50]);
+  await view(page, 'top');
+  await page.keyboard.press('ArrowLeft');
+  expect((await objects(page))[0].pos).toEqual([-10, 5, 50]);
+});

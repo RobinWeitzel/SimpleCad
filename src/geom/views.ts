@@ -36,3 +36,16 @@ export function fitDistance(radius: number, fovDeg: number, aspect: number): num
 export function viewPosition(name: ViewName, target: Vec3, distance: number): Vec3 {
   return add3(target, scale3(viewDirection(name), distance));
 }
+
+/**
+ * Floor axes for arrow keys, as seen by a camera looking along `forward`:
+ * `right` is the ±X/±Y axis closest to screen-right, `away` the one closest
+ * to straight ahead (screen-up in the top view).
+ */
+export function screenAxes(forward: Vec3): { right: Vec3; away: Vec3 } {
+  // Seen from straight above or below, the camera's up (−Y tilt in the
+  // top view) decides: treat it as looking along +Y.
+  const [fx, fy] = Math.hypot(forward[0], forward[1]) < 1e-9 ? [0, 1] : [forward[0], forward[1]];
+  const axis = (x: number, y: number): Vec3 => (Math.abs(x) >= Math.abs(y) ? [Math.sign(x), 0, 0] : [0, Math.sign(y), 0]);
+  return { right: axis(fy, -fx), away: axis(fx, fy) };
+}

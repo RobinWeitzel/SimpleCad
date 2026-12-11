@@ -35,7 +35,7 @@ wedge, polygon prism and ring.
 
 Keys: B box, C cylinder, S sphere, D duplicate, Del delete, H hole/solid,
 G group, Shift+G ungroup, Enter edit group, M measure, arrows nudge
-(Shift ×10, PageUp/PageDown up/down), Esc cancel / deselect / leave group,
+as seen on screen (Shift ×10, PageUp/PageDown up/down), Esc cancel / deselect / leave group,
 Ctrl+A select all, F fit (the selection, or everything), 1/2/3/0
 top/front/right/3D.
 
