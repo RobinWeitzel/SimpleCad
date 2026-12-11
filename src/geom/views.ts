@@ -49,3 +49,16 @@ export function screenAxes(forward: Vec3): { right: Vec3; away: Vec3 } {
   const axis = (x: number, y: number): Vec3 => (Math.abs(x) >= Math.abs(y) ? [Math.sign(x), 0, 0] : [0, Math.sign(y), 0]);
   return { right: axis(fy, -fx), away: axis(fx, fy) };
 }
+
+/**
+ * Near and far clip distances for a perspective camera `distance` from
+ * what it looks at. Depth precision depends mostly on the near plane, so
+ * it moves out as the camera zooms out (a fixed 1 mm near plane made
+ * faces flicker far away), staying small enough for close-ups.
+ */
+export function clipPlanes(distance: number): { near: number; far: number } {
+  return {
+    near: Math.min(50, Math.max(0.1, distance / 100)),
+    far: Math.max(1e4, distance * 20),
+  };
+}

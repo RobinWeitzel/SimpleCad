@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createGrid } from './grid';
-import { type ViewName, fitDistance, viewPosition } from '../geom/views';
+import { type ViewName, clipPlanes, fitDistance, viewPosition } from '../geom/views';
 import type { Vec3 } from '../geom/vec';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
@@ -243,6 +243,18 @@ export class Viewport {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Keep near/far in proportion to the zoom (see clipPlanes). */
+  private updateClipping() {
+    const c = this.camera;
+    const { near, far } = clipPlanes(c.position.distanceTo(this.controls.target));
+    // Only when it changes noticeably: updating the projection is cheap, but not free.
+    if (Math.abs(near - c.near) > c.near * 0.02 || far !== c.far) {
+      c.near = near;
+      c.far = far;
+      c.updateProjectionMatrix();
+    }
+  }
+
   private tick(now: number) {
     if (this.anim) {
       const a = this.anim;
@@ -253,6 +265,7 @@ export class Viewport {
       if (k >= 1) this.anim = null;
     }
     this.controls.update();
+    this.updateClipping();
     if (this.orthographic) this.syncOrtho();
     for (const cb of this.frameCbs) cb();
     this.renderer.render(this.scene, this.view);
