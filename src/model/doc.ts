@@ -72,7 +72,7 @@ export function levelObjects(doc: Doc, path: string[]): Obj[] | null {
   let objs = doc.objects;
   for (const id of path) {
     const g = objs.find((o) => o.id === id);
-    if (!g || g.kind !== 'group') return null;
+    if (g?.kind !== 'group') return null;
     objs = g.children;
   }
   return objs;
@@ -101,7 +101,7 @@ export function levelMatrix(doc: Doc, path: string[]): THREE.Matrix4 {
   let objs = doc.objects;
   for (const id of path) {
     const g = objs.find((o) => o.id === id);
-    if (!g || g.kind !== 'group') break;
+    if (g?.kind !== 'group') break;
     m.multiply(objMatrix(g));
     objs = g.children;
   }
@@ -148,7 +148,7 @@ export function groupObjs(objs: Obj[], ids: string[]): { objs: Obj[]; id: string
 export function ungroupObjs(objs: Obj[], id: string): { objs: Obj[]; ids: string[] } | null {
   const i = objs.findIndex((o) => o.id === id);
   const g = objs[i];
-  if (!g || g.kind !== 'group') return null;
+  if (g?.kind !== 'group') return null;
   const gm = objMatrix(g);
   // A hole group turns all its parts into holes.
   const children = g.children.map((c) =>

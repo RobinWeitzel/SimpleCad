@@ -1,0 +1,3 @@
+# Formatting-only commits (git blame --ignore-revs-file, also used by GitHub)
+# Format with Biome
+64cab06a4e71f67817d6a33ae8d671b218c25ef6

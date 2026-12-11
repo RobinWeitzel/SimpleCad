@@ -78,7 +78,7 @@ export function to3MF(parts: Part[]): Uint8Array {
     out.push('</triangles></mesh></object>');
   });
   out.push('</resources><build>');
-  parts.forEach((_, i) => out.push(`<item objectid="${i + 2}"/>`));
+  for (let i = 0; i < parts.length; i++) out.push(`<item objectid="${i + 2}"/>`);
   out.push('</build></model>');
 
   return zipSync(

@@ -196,6 +196,7 @@ export function Properties({ app }: { app: App }) {
           <ChevronRight size={18} />
         </button>
       </header>
+      {/* biome-ignore lint/a11y/useSemanticElements: a two-button switch, not a form fieldset */}
       <div class="segmented" role="group" aria-label="Solid or hole">
         <button class={!allHoles ? 'on' : ''} onClick={() => allHoles && app.toggleHole()}>
           Solid
@@ -239,7 +240,7 @@ export function Properties({ app }: { app: App }) {
             {PALETTE.concat(['#9ca3af', '#374151', '#f5f5f4']).map((c) => (
               <button
                 key={c}
-                class={'swatch' + (o?.color === c ? ' on' : '')}
+                class={`swatch${o?.color === c ? ' on' : ''}`}
                 style={{ background: c }}
                 aria-label={`Colour ${c}`}
                 onClick={() => app.setColor(c)}

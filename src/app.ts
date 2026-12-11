@@ -39,6 +39,7 @@ export interface KeypadRequest {
   max?: number;
   integer?: boolean;
   /** Called with the typed value; return false to keep the keypad open. */
+  // biome-ignore lint/suspicious/noConfusingVoidType: callers are plain edits that return nothing
   onOk(v: number): boolean | void;
 }
 
@@ -80,7 +81,7 @@ export class App {
     let objs = this.doc.value.objects;
     for (const id of this.path.value) {
       const g = objs.find((o) => o.id === id);
-      if (!g || g.kind !== 'group') break;
+      if (g?.kind !== 'group') break;
       names.push(g.name ?? 'Group');
       objs = g.children;
     }
@@ -93,8 +94,9 @@ export class App {
   /** Box-selection rectangle in canvas pixels while dragging. */
   readonly marquee = signal<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   private historyVersion = signal(0);
-  readonly canUndo = computed(() => (this.historyVersion.value, this.history.canUndo));
-  readonly canRedo = computed(() => (this.historyVersion.value, this.history.canRedo));
+  // History isn't reactive: reading historyVersion makes these recompute.
+  readonly canUndo = computed(() => this.historyVersion.value >= 0 && this.history.canUndo);
+  readonly canRedo = computed(() => this.historyVersion.value >= 0 && this.history.canRedo);
 
   readonly vp: Viewport;
   scene: SceneView | null = null;
@@ -309,7 +311,7 @@ export class App {
 
   ungroupSelection(): void {
     const g = this.selectedObj.value;
-    if (!g || g.kind !== 'group') return;
+    if (g?.kind !== 'group') return;
     let ids: string[] = [];
     this.commitLevel((objs) => {
       const r = ungroupObjs(objs, g.id);
@@ -327,7 +329,7 @@ export class App {
   /** Edit the parts of a group. */
   enterGroup(id: string): void {
     const g = this.levelObjs.value.find((o) => o.id === id);
-    if (!g || g.kind !== 'group') return;
+    if (g?.kind !== 'group') return;
     batch(() => {
       this.path.value = [...this.path.value, id];
       this.selection.value = [];
@@ -649,13 +651,19 @@ export class App {
 
   exportSTL(): void {
     const parts = this.exportParts(true);
-    if (!parts.length) return this.toast('Nothing to export');
+    if (!parts.length) {
+      this.toast('Nothing to export');
+      return;
+    }
     download(new Blob([toSTL(parts.map((p) => p.mesh))], { type: 'model/stl' }), `${fileStem()}.stl`);
   }
 
   export3MF(): void {
     const parts = this.exportParts(false);
-    if (!parts.length) return this.toast('Nothing to export');
+    if (!parts.length) {
+      this.toast('Nothing to export');
+      return;
+    }
     const data = to3MF(parts.map((p, i) => ({ name: p.obj.name ?? `Part ${i + 1}`, color: p.obj.color, mesh: p.mesh })));
     download(new Blob([data as BlobPart], { type: 'model/3mf' }), `${fileStem()}.3mf`);
   }

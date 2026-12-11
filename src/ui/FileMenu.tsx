@@ -27,7 +27,7 @@ export function FileMenu({ app }: { app: App }) {
   return (
     <div class="menu-wrap" ref={ref}>
       <button
-        class={'tool' + (open ? ' active' : '')}
+        class={`tool${open ? ' active' : ''}`}
         aria-haspopup="menu"
         aria-expanded={open}
         title="Menu"

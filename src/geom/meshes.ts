@@ -14,7 +14,7 @@ export interface RawMesh {
 
 export function shapeKey(kind: ShapeKind, params: Record<string, number>): string {
   const p = normalizeParams(kind, params);
-  return kind + ':' + SHAPES[kind].params.map((d) => p[d.key]).join(',');
+  return `${kind}:${SHAPES[kind].params.map((d) => p[d.key]).join(',')}`;
 }
 
 export function buildShapeMesh(k: Kernel, kind: ShapeKind, params: Record<string, number>): RawMesh {

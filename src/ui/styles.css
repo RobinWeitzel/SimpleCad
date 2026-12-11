@@ -94,7 +94,7 @@ body { background: var(--bg); overflow: hidden; overscroll-behavior: none; user-
 
 /* Properties panel */
 .props {
-  position: absolute; top: 8px; right: 8px; bottom: 8px; width: 210px; overflow-y: auto;
+  position: absolute; top: 8px; right: 8px; width: 210px; overflow-y: auto;
   padding: 8px 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.96);
   border: 1px solid var(--line); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
   align-self: flex-start; max-height: calc(100% - 16px); bottom: auto;

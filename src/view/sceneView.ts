@@ -187,7 +187,7 @@ export class SceneView {
 
   private syncContext(doc: Doc, path: string[]) {
     // Rebuild only when the outside actually changed.
-    const key = path.length ? path.join('/') + '#' + outsideKey(doc, path) : '';
+    const key = path.length ? `${path.join('/')}#${outsideKey(doc, path)}` : '';
     if (key === this.contextKey) return;
     this.contextKey = key;
     for (const c of [...this.context.children]) {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createGrid } from './grid';
-import { ViewName, fitDistance, viewPosition } from '../geom/views';
+import { type ViewName, fitDistance, viewPosition } from '../geom/views';
 import type { Vec3 } from '../geom/vec';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);

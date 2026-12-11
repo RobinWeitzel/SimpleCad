@@ -34,7 +34,7 @@ export function Keypad({ app }: { app: App }) {
   };
   const press = (k: string) => {
     const t = st.current.text;
-    if (k === '±') return set(t.startsWith('-') ? t.slice(1) : '-' + t);
+    if (k === '±') return set(t.startsWith('-') ? t.slice(1) : `-${t}`);
     // The first digit (or a minus) replaces the shown value; other
     // operators continue it, so "+5" adds to the current value.
     if (st.current.fresh) return set(k === '−' ? '-' : '+×÷'.includes(k) ? t + k : k);
@@ -70,7 +70,7 @@ export function Keypad({ app }: { app: App }) {
     >
       <div class="keypad" role="dialog" aria-label={req.title}>
         <h3>{req.title}</h3>
-        <div class={'display' + (value === null || error ? ' invalid' : '') + (fresh ? ' fresh' : '')}>
+        <div class={`display${value === null || error ? ' invalid' : ''}${fresh ? ' fresh' : ''}`}>
           <span class="text">{text || '0'}</span>
           <small>{req.unit}</small>
           {value !== null && /[+−×÷]/.test(text.slice(1)) && <span class="result">= {fmt(value)}</span>}

@@ -230,7 +230,7 @@ export class MeshCache {
 
   get(k: Kernel, o: Obj, cutters: Obj[]): { key: string; mesh: ColoredMesh } {
     const key =
-      geometryKey({ ...o, pos: [0, 0, 0], rot: [0, 0, 0] }) + (cutters.length ? '-' + cutters.map((h) => cutterKey(o, h)).join(';') : '');
+      geometryKey({ ...o, pos: [0, 0, 0], rot: [0, 0, 0] }) + (cutters.length ? `-${cutters.map((h) => cutterKey(o, h)).join(';')}` : '');
     let mesh = this.map.get(key);
     if (mesh) {
       this.map.delete(key);

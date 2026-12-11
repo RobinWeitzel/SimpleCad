@@ -46,7 +46,7 @@ function Button(props: {
 }) {
   return (
     <button
-      class={'tool' + (props.active ? ' active' : '')}
+      class={`tool${props.active ? ' active' : ''}`}
       title={props.label}
       aria-label={props.label}
       aria-pressed={props.active}

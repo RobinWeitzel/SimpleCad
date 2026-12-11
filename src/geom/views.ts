@@ -1,5 +1,5 @@
 // Named camera views. World is Z up, mm. "Front" looks along +Y (from -Y).
-import { Vec3, add3, norm3, scale3 } from './vec';
+import { type Vec3, add3, norm3, scale3 } from './vec';
 
 export type ViewName = 'top' | 'front' | 'right' | 'iso';
 
