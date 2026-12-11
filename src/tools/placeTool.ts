@@ -34,7 +34,7 @@ export class PlaceTool implements Tool {
 
   constructor(private app: App, readonly kind: ShapeKind) {
     this.base = app.doc.value;
-    this.color = nextColor(this.base);
+    this.color = nextColor(app.levelObjs.value);
     app.beginGesture();
   }
 

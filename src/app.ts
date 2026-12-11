@@ -25,6 +25,10 @@ export interface KeypadRequest {
   title: string;
   value: number;
   unit: string;
+  /** Allowed range (inclusive) and whole numbers only; the keypad says so and won't accept other values. */
+  min?: number;
+  max?: number;
+  integer?: boolean;
   /** Called with the typed value; return false to keep the keypad open. */
   onOk(v: number): boolean | void;
 }
@@ -352,7 +356,12 @@ export class App {
 
   /** Put the selection down so its lowest point is on the floor. */
   dropToFloor(): void {
-    this.editSelection((o) => ({ ...o, pos: [o.pos[0], o.pos[1], clean(o.pos[2] - worldBox(o).min.z)] }));
+    this.setBottom(0);
+  }
+
+  /** Move the selection up or down so each object's lowest point is at height z. */
+  setBottom(z: number): void {
+    this.editSelection((o) => ({ ...o, pos: [o.pos[0], o.pos[1], clean(o.pos[2] + z - worldBox(o).min.z)] }));
   }
 
   /** Select the objects whose centre lies in a canvas rectangle. */

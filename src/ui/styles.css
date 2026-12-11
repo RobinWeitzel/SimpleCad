@@ -79,6 +79,7 @@ body { background: var(--bg); overflow: hidden; overscroll-behavior: none; user-
 .keypad .display.invalid .text { color: #b91c1c; }
 .keypad .display small { font-size: 15px; color: var(--muted); }
 .keypad .display .result { margin-left: auto; font-size: 16px; color: var(--muted); }
+.keypad .keypad-error { margin: -4px 0 8px; font-size: 13px; color: #b91c1c; }
 .keypad .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .keypad .keys button {
   min-height: 48px; border: 0; border-radius: 10px; background: #f1f3f6; color: var(--ink);

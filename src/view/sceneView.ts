@@ -140,6 +140,7 @@ export class SceneView {
     m.userData.mode = o.mode;
     const edges = new THREE.LineSegments(g.edges, this.edgeMat);
     edges.raycast = () => {};
+    m.userData.edges = edges; // for snapping to corners
     root.add(m, edges);
     this.level.add(root);
     const n: Node = { obj: o, root, mesh: m, edges, key };

@@ -44,3 +44,13 @@ export function fmt(v: number, digits = 2): string {
   const r = Number(v.toFixed(digits));
   return String(Object.is(r, -0) ? 0 : r);
 }
+
+/** Why a value can't be accepted, or null if it can. */
+export function rangeError(req: { min?: number; max?: number; integer?: boolean; unit: string }, v: number): string | null {
+  const u = req.unit ? ` ${req.unit}` : '';
+  if (req.integer && !Number.isInteger(v)) return 'Whole numbers only';
+  if (req.min !== undefined && req.max !== undefined && (v < req.min || v > req.max)) return `From ${fmt(req.min)} to ${fmt(req.max)}${u}`;
+  if (req.min !== undefined && v < req.min) return `At least ${fmt(req.min)}${u}`;
+  if (req.max !== undefined && v > req.max) return `At most ${fmt(req.max)}${u}`;
+  return null;
+}

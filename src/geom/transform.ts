@@ -104,15 +104,19 @@ export function mirrorObj(o: Obj, axis: Axis, c?: THREE.Vector3): Obj {
  * side where it is. Height is always measured up from the base.
  */
 export function resize(o: ShapeObj, axis: Axis, side: 1 | -1, size: number): ShapeObj {
-  const key = SHAPES[o.kind].axes[axis];
-  const def = SHAPES[o.kind].params.find((d) => d.key === key)!;
+  const shape = SHAPES[o.kind];
+  const key = shape.axes[axis];
   const p = normalizeParams(o.kind, o.params);
   const old = extents(o)[AXIS_INDEX[axis]];
-  // Scale the parameter in proportion when the extent isn't the parameter
-  // itself (e.g. a polygon's corners stick out past its across-flats).
-  const ratio = old > 0 ? p[key] / old : 1;
-  const value = clean(Math.min(def.max, Math.max(def.min, size * ratio)));
-  const params = { ...o.params, [key]: value };
+  // Scale the parameter (and any linked ones) in proportion to the extent,
+  // which isn't always the parameter itself (e.g. a polygon's corners stick
+  // out past its across-flats; a cone may be wider at the top).
+  const f = old > 0 ? size / old : 1;
+  const params = { ...o.params };
+  for (const k of [key, ...(shape.linked?.[key] ?? [])]) {
+    const def = shape.params.find((d) => d.key === k)!;
+    params[k] = clean(Math.min(def.max, Math.max(def.min, p[k] * f)));
+  }
   const next = shapeSize(o.kind, params)[AXIS_INDEX[axis]];
   const shift = new THREE.Vector3();
   if (axis !== 'z') shift.setComponent(AXIS_INDEX[axis], (side * (next - old)) / 2);

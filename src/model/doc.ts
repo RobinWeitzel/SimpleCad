@@ -17,8 +17,9 @@ export function newId(): string {
 /** Pleasant, distinct colours handed out in turn to new objects. */
 export const PALETTE = ['#4f86f7', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#84cc16'];
 
-export function nextColor(doc: Doc): string {
-  return PALETTE[doc.objects.length % PALETTE.length];
+/** Colour for a new object among `objs` (the level it is added to). */
+export function nextColor(objs: Obj[]): string {
+  return PALETTE[objs.length % PALETTE.length];
 }
 
 export function makeShape(kind: ShapeKind, pos: Vec3, color: string): ShapeObj {

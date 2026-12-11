@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useRef } from 'preact/hooks';
 import { Delete } from 'lucide-preact';
 import type { App } from '../app';
-import { evaluate, fmt } from './expr';
+import { evaluate, fmt, rangeError } from './expr';
 
 const KEYS = ['7', '8', '9', '+', '4', '5', '6', '−', '1', '2', '3', '×', '0', '.', '±', '÷'];
 
@@ -19,10 +19,11 @@ export function Keypad({ app }: { app: App }) {
 
   const { text, fresh } = st.current;
   const value = evaluate(text);
+  const error = req && value !== null ? rangeError(req, value) : null;
   const close = () => { app.keypad.value = null; };
   const ok = () => {
     const v = evaluate(st.current.text);
-    if (!req || v === null) return;
+    if (!req || v === null || rangeError(req, v)) return;
     if (req.onOk(v) !== false) close();
   };
   const press = (k: string) => {
@@ -58,18 +59,19 @@ export function Keypad({ app }: { app: App }) {
     <div class="modal-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div class="keypad" role="dialog" aria-label={req.title}>
         <h3>{req.title}</h3>
-        <div class={'display' + (value === null ? ' invalid' : '') + (fresh ? ' fresh' : '')}>
+        <div class={'display' + (value === null || error ? ' invalid' : '') + (fresh ? ' fresh' : '')}>
           <span class="text">{text || '0'}</span>
           <small>{req.unit}</small>
           {value !== null && /[+−×÷]/.test(text.slice(1)) && <span class="result">= {fmt(value)}</span>}
         </div>
+        {error && <div class="keypad-error" role="alert">{error}</div>}
         <div class="keys">
           {KEYS.map((k) => (
             <button key={k} class={'+−×÷'.includes(k) ? 'op' : ''} onClick={() => press(k)}>{k}</button>
           ))}
           <button class="cancel" onClick={close}>Cancel</button>
           <button aria-label="Backspace" onClick={back}><Delete size={20} /></button>
-          <button class="ok" disabled={value === null} onClick={ok}>OK</button>
+          <button class="ok" disabled={value === null || !!error} onClick={ok}>OK</button>
         </div>
       </div>
     </div>

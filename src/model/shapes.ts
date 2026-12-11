@@ -30,6 +30,11 @@ export interface ShapeDef {
    * parameter is scaled in proportion.
    */
   axes: { x: string; y: string; z: string };
+  /**
+   * Parameters that scale along with an axis parameter when a handle
+   * resizes the shape (e.g. a cone's top with its bottom diameter).
+   */
+  linked?: Record<string, string[]>;
   /** Size along local x, y, z (default: the axis parameters). */
   size?(p: Record<string, number>): Vec3;
   /** Build the solid in local coordinates. Caller owns (deletes) the result. */
@@ -89,6 +94,7 @@ export const SHAPES: Record<ShapeKind, ShapeDef> = {
     label: 'Cone',
     params: [size('dia', 'Bottom diameter', 20), size('top', 'Top diameter', 0, 0), size('h', 'Height', 20)],
     axes: { x: 'dia', y: 'dia', z: 'h' },
+    linked: { dia: ['top'] },
     size: (p) => [Math.max(p.dia, p.top), Math.max(p.dia, p.top), p.h],
     build: (k, p) => k.Manifold.cylinder(p.h, p.dia / 2, p.top / 2, CIRCLE_SEGMENTS, false),
   },
@@ -141,8 +147,9 @@ export const SHAPES: Record<ShapeKind, ShapeDef> = {
     label: 'Ring',
     params: [size('dia', 'Outer diameter', 30), size('t', 'Thickness', 6)],
     axes: { x: 'dia', y: 'dia', z: 't' },
+    size: (p) => [p.dia, p.dia, torusThickness(p)],
     build: (k, p) => {
-      const t = Math.min(p.t, p.dia / 2 - 0.01);
+      const t = torusThickness(p);
       const ring = (p.dia - t) / 2;
       const c = k.CrossSection.circle(t / 2, 32).translate([ring, 0]);
       const m = c.revolve(CIRCLE_SEGMENTS).translate([0, 0, t / 2]);
@@ -151,6 +158,11 @@ export const SHAPES: Record<ShapeKind, ShapeDef> = {
     },
   },
 };
+
+/** A ring's tube can be at most half its outer diameter (no hole left). */
+function torusThickness(p: Record<string, number>): number {
+  return Math.min(p.t, p.dia / 2 - 0.01);
+}
 
 /**
  * Regular polygon with a flat facing -y (so it sits flat on a face in front

@@ -219,7 +219,7 @@ export class HandlesOverlay {
       const el = this.els.get(d.def.id)!;
       this.readout.style.display = '';
       this.readout.style.transform = el.style.transform;
-      this.readout.textContent = d.def.kind === 'lift' ? `Z ${fmt(o.pos[2])} mm` : `${fmt(o.rot[2])}°`;
+      this.readout.textContent = d.def.kind === 'lift' ? `Bottom ${fmt(worldBox(o).min.z)} mm` : `${fmt(o.rot[2])}°`;
     } else this.readout.style.display = 'none';
   }
 
@@ -282,8 +282,11 @@ export class HandlesOverlay {
     } else if (d.def.kind === 'lift' && d.line) {
       const t = closestOnLine(d.line.p, d.line.d, ray);
       if (t === null) return;
-      const z = grid > 0 ? snap(o.pos[2] + t - d.line.t0, grid) : clean(o.pos[2] + t - d.line.t0, 2);
-      next = { ...o, pos: [o.pos[0], o.pos[1], z] };
+      // Snap the bottom (what the readout shows), not the base centre,
+      // which differs for tipped-over shapes.
+      const bottom = worldBox(o).min.z;
+      const z = grid > 0 ? snap(bottom + t - d.line.t0, grid) : clean(bottom + t - d.line.t0, 2);
+      next = { ...o, pos: [o.pos[0], o.pos[1], clean(o.pos[2] + z - bottom)] };
     } else if (d.def.kind === 'spin' && d.spin) {
       const hit = ray.intersectPlane(d.spin.plane, new THREE.Vector3());
       if (!hit) return;
@@ -314,8 +317,8 @@ export class HandlesOverlay {
     if (d.def.kind === 'size') { if (o.kind !== 'group') this.editParam(SHAPES[o.kind].axes[d.def.axis!]); }
     else if (d.def.kind === 'lift') {
       this.app.openKeypad({
-        title: 'Height above floor (Z)', value: o.pos[2], unit: 'mm',
-        onOk: (v) => this.app.editSelection((x) => ({ ...x, pos: [x.pos[0], x.pos[1], clean(v)] })),
+        title: 'Bottom above floor', value: clean(worldBox(o).min.z, 4), unit: 'mm',
+        onOk: (v) => this.app.setBottom(v),
       });
     } else {
       this.app.openKeypad({
@@ -330,11 +333,9 @@ export class HandlesOverlay {
     if (!o) return;
     const def = SHAPES[o.kind].params.find((p) => p.key === key)!;
     this.app.openKeypad({
-      title: `${SHAPES[o.kind].label} ${def.label.toLowerCase()}`, value: o.params[key], unit: 'mm',
-      onOk: (v) => {
-        if (v < def.min || v > def.max) return false;
-        this.app.editShapes((x) => ({ ...x, params: { ...x.params, [key]: clean(v) } }));
-      },
+      title: `${SHAPES[o.kind].label} ${def.label.toLowerCase()}`, value: o.params[key], unit: def.unit ?? 'mm',
+      min: def.min, max: def.max, integer: def.integer,
+      onOk: (v) => this.app.editShapes((x) => ({ ...x, params: { ...x.params, [key]: clean(v) } })),
     });
   }
 }

@@ -348,3 +348,11 @@ Each milestone ends with something usable on the live site.
   an object that still fails to build is skipped, never the whole scene.
 - Snap step and "show holes" are not undo steps: undo keeps the current
   settings.
+- The lift handle's readout and keypad give the height of the object's
+  bottom (what "on the floor" means), not of its base centre.
+- Resizing a cone by its width scales both diameters; a ring's height is
+  its real thickness (clamped to half the diameter).
+- Palm landing just before the pen: when the pen touches down, touches that
+  were moving the camera are dropped as palms, and a camera move they
+  started under 0.4 s earlier is undone. Palms don't count as a resting
+  finger (snap off).

@@ -35,10 +35,8 @@ function SizeFields({ app, o }: { app: App; o: ShapeObj }) {
       {def.params.map((p) => (
         <Field key={p.key} label={p.label} value={o.params[p.key] ?? p.default} unit={p.unit ?? 'mm'} onTap={() => app.openKeypad({
           title: `${def.label} ${p.label.toLowerCase()}`, value: o.params[p.key] ?? p.default, unit: p.unit ?? 'mm',
-          onOk: (v) => {
-            if (v < p.min || v > p.max || (p.integer && !Number.isInteger(v))) return false;
-            app.editShapes((x) => (x.kind === o.kind ? { ...x, params: { ...x.params, [p.key]: clean(v) } } : x));
-          },
+          min: p.min, max: p.max, integer: p.integer,
+          onOk: (v) => app.editShapes((x) => (x.kind === o.kind ? { ...x, params: { ...x.params, [p.key]: clean(v) } } : x)),
         })} />
       ))}
     </Section>

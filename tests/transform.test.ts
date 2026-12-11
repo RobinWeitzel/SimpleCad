@@ -31,6 +31,25 @@ describe('resize', () => {
   });
 });
 
+describe('resize linked and clamped shapes', () => {
+  it('grows a cone that is wider at the top, keeping its proportions', () => {
+    const cone: ShapeObj = { ...makeShape('cone', [0, 0, 0], '#fff'), params: { dia: 10, top: 30, h: 20 } };
+    const r = resize(cone, 'x', 1, 60);
+    expect(r.params).toEqual({ dia: 20, top: 60, h: 20 });
+    expect(worldBox(r).max.x - worldBox(r).min.x).toBeCloseTo(60);
+  });
+
+  it('a pointed cone keeps its point', () => {
+    const cone: ShapeObj = { ...makeShape('cone', [0, 0, 0], '#fff'), params: { dia: 20, top: 0, h: 20 } };
+    expect(resize(cone, 'x', 1, 30).params).toEqual({ dia: 30, top: 0, h: 20 });
+  });
+
+  it("a ring's height is its real (clamped) thickness", () => {
+    const ring: ShapeObj = { ...makeShape('torus', [0, 0, 0], '#fff'), params: { dia: 20, t: 50 } };
+    expect(worldBox(ring).max.z).toBeCloseTo(9.99);
+  });
+});
+
 describe('rotateWorld', () => {
   it('tips a box over about its centre and keeps it on the floor', () => {
     const r = rotateWorld(box(), 'x', 90);

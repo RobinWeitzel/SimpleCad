@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyDoc } from '../src/model/types';
-import { addObjects, duplicateObjs, makeShape, removeObjects, updateObjects } from '../src/model/doc';
+import { addObjects, duplicateObjs, makeShape, nextColor, PALETTE, removeObjects, updateObjects } from '../src/model/doc';
 import { History } from '../src/model/history';
 import { defaultParams, normalizeParams, shapeSize, SHAPE_KINDS, SHAPES } from '../src/model/shapes';
 import { snap } from '../src/geom/snap';
@@ -19,6 +19,12 @@ describe('doc ops', () => {
     expect(d1.objects[0].pos).toEqual([0, 0, 0]);
     expect(d2.objects[1]).toBe(d1.objects[1]); // shared
     expect(removeObjects(d2, [a.id]).objects.map((o) => o.id)).toEqual([b.id]);
+  });
+
+  it('picks the next colour from the level being added to', () => {
+    const three = [0, 1, 2].map((i) => makeShape('box', [i * 30, 0, 0], PALETTE[i]));
+    expect(nextColor(three)).toBe(PALETTE[3]);
+    expect(nextColor([])).toBe(PALETTE[0]);
   });
 
   it('duplicate gives new ids and offsets', () => {

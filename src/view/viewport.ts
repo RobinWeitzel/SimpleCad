@@ -96,9 +96,32 @@ export class Viewport {
     return done;
   }
 
-  /** Run a callback every frame, after the camera has moved. */
-  onFrame(cb: () => void): void {
+  /** Run a callback every frame, after the camera has moved. Returns a function that stops it. */
+  onFrame(cb: () => void): () => void {
     this.frameCbs.push(cb);
+    return () => {
+      const i = this.frameCbs.indexOf(cb);
+      if (i >= 0) this.frameCbs.splice(i, 1);
+    };
+  }
+
+  /** Where the camera is now, to put it back later. */
+  cameraState(): { pos: THREE.Vector3; target: THREE.Vector3 } {
+    return { pos: this.camera.position.clone(), target: this.controls.target.clone() };
+  }
+
+  /** Put the camera back, dropping any animation or orbit inertia. */
+  restoreCamera(s: { pos: THREE.Vector3; target: THREE.Vector3 }): void {
+    this.anim = null;
+    const damping = this.controls.enableDamping;
+    // An update without damping uses up the remaining inertia...
+    this.controls.enableDamping = false;
+    this.controls.update();
+    // ...so the camera stays where it is put.
+    this.camera.position.copy(s.pos);
+    this.controls.target.copy(s.target);
+    this.controls.update();
+    this.controls.enableDamping = damping;
   }
 
   /** World point → canvas-local CSS pixels; null if behind the camera. */
