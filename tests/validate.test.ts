@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeDoc, sanitizeSettings } from '../src/model/validate';
+import { FORMAT_VERSION, newerVersion, sanitizeDoc, sanitizeSettings, upgrade } from '../src/model/validate';
 import { parseDoc } from '../src/io/storage';
 import { loadKernel } from '../src/geom/kernel';
 import { evaluate } from '../src/geom/evaluate';
@@ -81,5 +81,34 @@ describe('sanitizeDoc', () => {
     )!;
     expect(r.skipped).toBe(1);
     for (const o of r.doc.objects) expect(evaluate(k, o).indices.length).toBeGreaterThan(0);
+  });
+});
+
+describe('file versions', () => {
+  it('reads the current version and reports newer ones', () => {
+    expect(FORMAT_VERSION).toBe(1);
+    expect(sanitizeDoc(doc([{ kind: 'box' }]))).not.toBeNull();
+    const future = { format: 'simplecad', version: FORMAT_VERSION + 1, objects: [] };
+    expect(sanitizeDoc(future)).toBeNull();
+    expect(newerVersion(future)).toBe(FORMAT_VERSION + 1);
+    expect(newerVersion(doc([]))).toBeNull();
+    expect(newerVersion({ format: 'other', version: 99 })).toBeNull();
+  });
+
+  it('upgrades older documents step by step', () => {
+    // Pretend we are at version 3: v1 called boxes "cube", v2 kept a "parts" list.
+    const migrations = {
+      1: (d: Record<string, unknown>) => ({
+        ...d,
+        parts: (d.objects as { kind: string }[]).map((o) => (o.kind === 'cube' ? { ...o, kind: 'box' } : o)),
+      }),
+      2: ({ parts, ...d }: Record<string, unknown>) => ({ ...d, objects: parts }),
+    };
+    const r = sanitizeDoc({ format: 'simplecad', version: 1, objects: [{ kind: 'cube' }, { kind: 'sphere' }] }, migrations, 3)!;
+    expect(r.doc.objects.map((o) => o.kind)).toEqual(['box', 'sphere']);
+    expect(upgrade({ format: 'simplecad', version: 2, parts: [] }, migrations, 3)).toMatchObject({ version: 3, objects: [] });
+    // A missing step means the file can't be read, rather than read wrongly.
+    expect(upgrade({ format: 'simplecad', version: 1, objects: [] }, { 2: migrations[2] }, 3)).toBeNull();
+    expect(upgrade({ format: 'simplecad', version: 0.5, objects: [] }, migrations, 3)).toBeNull();
   });
 });

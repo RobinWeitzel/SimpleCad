@@ -163,3 +163,35 @@ test('a corrupt autosave still loads', async ({ page }) => {
   await ready(page);
   expect((await objects(page)).map((o) => o.kind)).toEqual(['sphere']);
 });
+
+test('work saved by a newer version is never overwritten, and newer files are explained', async ({ page }) => {
+  const future = { format: 'simplecad', version: 99, objects: [{ kind: 'hyperbox' }] };
+  const idb = (op: 'put' | 'get', value?: unknown) =>
+    page.evaluate(
+      ([op, value]) =>
+        new Promise<unknown>((resolve, reject) => {
+          const req = indexedDB.open('keyval-store');
+          req.onsuccess = () => {
+            const tx = req.result.transaction('keyval', 'readwrite');
+            const store = tx.objectStore('keyval');
+            const r = op === 'put' ? store.put(value, 'simplecad.doc') : store.get('simplecad.doc');
+            tx.oncomplete = () => resolve(r.result);
+            tx.onerror = () => reject(tx.error);
+          };
+          req.onerror = () => reject(req.error);
+        }),
+      [op, value] as const,
+    );
+  await idb('put', future);
+  await page.reload();
+  await ready(page);
+  await expect(page.locator('.toast')).toContainText('saved by a newer version');
+  await setObjects(page, [box('b')]); // an edit, which would normally be autosaved
+  await page.waitForTimeout(800);
+  expect(await idb('get')).toEqual(future);
+
+  await page.evaluate(async (f) => {
+    await window.simplecad.openFile(new File([JSON.stringify(f)], 'future.simplecad.json'));
+  }, future);
+  await expect(page.locator('.toast')).toContainText('from a newer version');
+});

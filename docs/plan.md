@@ -365,3 +365,8 @@ Each milestone ends with something usable on the live site.
   were moving the camera are dropped as palms, and a camera move they
   started under 0.4 s earlier is undone. Palms don't count as a resting
   finger (snap off).
+- File versions: `model/validate.ts` has `FORMAT_VERSION` and
+  `MIGRATIONS` (one step per version), applied when a file or autosave is
+  read. Files from a newer version are refused with a message, and an
+  autosave written by a newer version is never overwritten by an older
+  (cached) copy of the app.

@@ -1,6 +1,6 @@
 import { get, set } from 'idb-keyval';
 import type { Doc, Settings } from '../model/types';
-import { sanitizeDoc, sanitizeSettings, type ParseResult } from '../model/validate';
+import { newerVersion, sanitizeDoc, sanitizeSettings, type ParseResult } from '../model/validate';
 
 const KEY = 'simplecad.doc';
 const SETTINGS_KEY = 'simplecad.settings';
@@ -10,10 +10,15 @@ export function parseDoc(data: unknown): ParseResult | null {
   return sanitizeDoc(data);
 }
 
-/** The autosaved document (and settings it carried, from older versions). */
-export async function loadAutosave(): Promise<ParseResult | null> {
+/**
+ * The autosaved document (and settings it carried, from older versions),
+ * or `{ newer }` if a newer version of the app saved it.
+ */
+export async function loadAutosave(): Promise<ParseResult | { newer: number } | null> {
   try {
-    return parseDoc(await get(KEY));
+    const data = await get(KEY);
+    const newer = newerVersion(data);
+    return newer !== null ? { newer } : parseDoc(data);
   } catch {
     return null;
   }
@@ -46,7 +51,17 @@ export class Autosave {
     });
   }
 
+  private off = false;
+
+  /** Stop saving for this session (e.g. not to overwrite a newer version's work). */
+  disable(): void {
+    this.off = true;
+    this.latest = null;
+    clearTimeout(this.timer);
+  }
+
   schedule(doc: Doc): void {
+    if (this.off) return;
     this.latest = doc;
     clearTimeout(this.timer);
     this.timer = window.setTimeout(() => this.flush(), 400);

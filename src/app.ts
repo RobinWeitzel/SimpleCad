@@ -27,6 +27,7 @@ import { PlaceTool } from './tools/placeTool';
 import { MeasureTool } from './tools/measureTool';
 import type { Tool } from './tools/tool';
 import { Autosave, loadAutosave, loadSettings, parseDoc, saveSettings } from './io/storage';
+import { newerVersion } from './model/validate';
 import { download, fileStem, pickFile } from './io/files';
 import { levelMeshes } from './geom/evaluate';
 import { to3MF, toSTL } from './io/meshFiles';
@@ -146,7 +147,16 @@ export class App {
       return;
     }
     this.kernel = kernel;
-    const [saved, prefs] = await Promise.all([loadAutosave(), loadSettings()]);
+    const [stored, prefs] = await Promise.all([loadAutosave(), loadSettings()]);
+    const newer = stored && 'newer' in stored ? stored.newer : null;
+    const saved = stored && 'doc' in stored ? stored : null;
+    if (newer !== null) {
+      // A newer version saved the work here: never overwrite it.
+      this.autosave.disable();
+      queueMicrotask(() =>
+        this.toast('Your work was saved by a newer version of SimpleCad. Reload to update; changes here are not saved.', 15000),
+      );
+    }
     if (saved) this.doc.value = saved.doc;
     // Older versions kept settings in the document: adopt those once.
     const initial = prefs ?? saved?.settings;
@@ -669,14 +679,19 @@ export class App {
   async openFile(file?: File): Promise<void> {
     const f = file ?? (await pickFile('.json,application/json'));
     if (!f) return;
-    let parsed: ReturnType<typeof parseDoc> = null;
+    let data: unknown = null;
     try {
-      parsed = parseDoc(JSON.parse(await f.text()));
+      data = JSON.parse(await f.text());
     } catch {
       /* not JSON */
     }
+    const parsed = parseDoc(data);
     if (!parsed) {
-      this.toast('That is not a SimpleCad file');
+      const newer = newerVersion(data);
+      this.toast(
+        newer !== null ? 'That file is from a newer version of SimpleCad. Reload to update, then open it.' : 'That is not a SimpleCad file',
+        5000,
+      );
       return;
     }
     const d = parsed.doc;
