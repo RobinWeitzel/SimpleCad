@@ -15,12 +15,18 @@ export function Keypad({ app }: { app: App }) {
   const st = useRef({ req: null as typeof req, text: '', fresh: true });
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   if (st.current.req !== req) st.current = { req, text: req ? fmt(req.value) : '', fresh: true };
-  const set = (text: string) => { st.current.text = text; st.current.fresh = false; rerender(0); };
+  const set = (text: string) => {
+    st.current.text = text;
+    st.current.fresh = false;
+    rerender(0);
+  };
 
   const { text, fresh } = st.current;
   const value = evaluate(text);
   const error = req && value !== null ? rangeError(req, value) : null;
-  const close = () => { app.keypad.value = null; };
+  const close = () => {
+    app.keypad.value = null;
+  };
   const ok = () => {
     const v = evaluate(st.current.text);
     if (!req || v === null || rangeError(req, v)) return;
@@ -56,7 +62,12 @@ export function Keypad({ app }: { app: App }) {
 
   if (!req) return null;
   return (
-    <div class="modal-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
+    <div
+      class="modal-backdrop"
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
       <div class="keypad" role="dialog" aria-label={req.title}>
         <h3>{req.title}</h3>
         <div class={'display' + (value === null || error ? ' invalid' : '') + (fresh ? ' fresh' : '')}>
@@ -64,14 +75,26 @@ export function Keypad({ app }: { app: App }) {
           <small>{req.unit}</small>
           {value !== null && /[+−×÷]/.test(text.slice(1)) && <span class="result">= {fmt(value)}</span>}
         </div>
-        {error && <div class="keypad-error" role="alert">{error}</div>}
+        {error && (
+          <div class="keypad-error" role="alert">
+            {error}
+          </div>
+        )}
         <div class="keys">
           {KEYS.map((k) => (
-            <button key={k} class={'+−×÷'.includes(k) ? 'op' : ''} onClick={() => press(k)}>{k}</button>
+            <button key={k} class={'+−×÷'.includes(k) ? 'op' : ''} onClick={() => press(k)}>
+              {k}
+            </button>
           ))}
-          <button class="cancel" onClick={close}>Cancel</button>
-          <button aria-label="Backspace" onClick={back}><Delete size={20} /></button>
-          <button class="ok" disabled={value === null || !!error} onClick={ok}>OK</button>
+          <button class="cancel" onClick={close}>
+            Cancel
+          </button>
+          <button aria-label="Backspace" onClick={back}>
+            <Delete size={20} />
+          </button>
+          <button class="ok" disabled={value === null || !!error} onClick={ok}>
+            OK
+          </button>
         </div>
       </div>
     </div>

@@ -7,7 +7,6 @@ import * as THREE from 'three';
 import type { GroupObj } from './types';
 import { boxOf, objMatrix, withMatrix, worldBox, clean, type Axis } from '../geom/transform';
 
-
 let counter = 0;
 export function newId(): string {
   counter = (counter + 1) % 1e6;
@@ -67,7 +66,6 @@ function reId(o: Obj): Obj {
 //
 // A "path" is the list of group ids from the top level down to the group
 // being edited; [] is the top level. Ops below work on one level's list.
-
 
 /** The objects at a level, or null if the path no longer exists. */
 export function levelObjects(doc: Doc, path: string[]): Obj[] | null {
@@ -132,7 +130,12 @@ export function groupObjs(objs: Obj[], ids: string[]): { objs: Obj[]; id: string
   const pos: Vec3 = [clean(c.x), clean(c.y), clean(box.min.z)];
   const firstSolid = members.find((m) => m.mode === 'solid') ?? members[0];
   const group: GroupObj = {
-    id: newId(), kind: 'group', pos, rot: [0, 0, 0], mode: 'solid', color: firstSolid.color,
+    id: newId(),
+    kind: 'group',
+    pos,
+    rot: [0, 0, 0],
+    mode: 'solid',
+    color: firstSolid.color,
     children: members.map((m) => ({ ...m, pos: [clean(m.pos[0] - pos[0]), clean(m.pos[1] - pos[1]), clean(m.pos[2] - pos[2])] })),
   };
   const at = objs.findIndex((o) => set.has(o.id));
@@ -148,7 +151,9 @@ export function ungroupObjs(objs: Obj[], id: string): { objs: Obj[]; ids: string
   if (!g || g.kind !== 'group') return null;
   const gm = objMatrix(g);
   // A hole group turns all its parts into holes.
-  const children = g.children.map((c) => withMatrix(g.mode === 'hole' ? { ...c, mode: 'hole' as const } : c, gm.clone().multiply(objMatrix(c))));
+  const children = g.children.map((c) =>
+    withMatrix(g.mode === 'hole' ? { ...c, mode: 'hole' as const } : c, gm.clone().multiply(objMatrix(c))),
+  );
   const out = [...objs];
   out.splice(i, 1, ...children);
   return { objs: out, ids: children.map((c) => c.id) };

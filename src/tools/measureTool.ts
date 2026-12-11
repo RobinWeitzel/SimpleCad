@@ -45,7 +45,8 @@ export class MeasureTool implements Tool {
   constructor(private app: App) {
     const layer = document.createElement('div');
     layer.className = 'measure';
-    layer.innerHTML = '<svg><line/></svg><div class="mdot"></div><div class="mdot"></div><div class="mdot hover"></div><div class="mlabel"></div>';
+    layer.innerHTML =
+      '<svg><line/></svg><div class="mdot"></div><div class="mdot"></div><div class="mdot hover"></div><div class="mlabel"></div>';
     app.vp.container.appendChild(layer);
     this.layer = layer;
     this.svgLine = layer.querySelector('line')!;
@@ -92,7 +93,10 @@ export class MeasureTool implements Tool {
       const s = this.app.vp.project(c);
       if (!s) continue;
       const d = Math.hypot(s[0] - px[0], s[1] - px[1]);
-      if (d < bestD) { bestD = d; best = c; }
+      if (d < bestD) {
+        bestD = d;
+        best = c;
+      }
     }
     return best;
   }
@@ -120,8 +124,12 @@ export class MeasureTool implements Tool {
   }
 
   down(): void {}
-  move(e: PenEvent): void { this.cursor = this.point(e.px); }
-  hover(e: PenEvent): void { this.cursor = this.point(e.px); }
+  move(e: PenEvent): void {
+    this.cursor = this.point(e.px);
+  }
+  hover(e: PenEvent): void {
+    this.cursor = this.point(e.px);
+  }
 
   up(e: PenEvent): void {
     const p = this.point(e.px);

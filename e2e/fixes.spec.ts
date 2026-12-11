@@ -35,10 +35,13 @@ test('opening a file while placing keeps the opened file', async ({ page }) => {
   await setObjects(page, [box('old')]);
   await page.keyboard.press('b');
   await page.mouse.move(600, 500);
-  await page.evaluate(async (objs) => {
-    const json = JSON.stringify({ format: 'simplecad', version: 1, units: 'mm', objects: objs });
-    await window.simplecad.openFile(new File([json], 'x.simplecad.json'));
-  }, [box('n1'), box('n2', 40)]);
+  await page.evaluate(
+    async (objs) => {
+      const json = JSON.stringify({ format: 'simplecad', version: 1, units: 'mm', objects: objs });
+      await window.simplecad.openFile(new File([json], 'x.simplecad.json'));
+    },
+    [box('n1'), box('n2', 40)],
+  );
   await page.mouse.move(650, 520);
   await page.mouse.move(700, 540);
   expect((await objects(page)).map((o) => o.id)).toEqual(['n1', 'n2']);
@@ -111,16 +114,22 @@ test('a damaged file loads what it can, and the app still starts after a reload'
 });
 
 test('a corrupt autosave still loads', async ({ page }) => {
-  await page.evaluate(() => new Promise<void>((resolve, reject) => {
-    const req = indexedDB.open('keyval-store');
-    req.onsuccess = () => {
-      const tx = req.result.transaction('keyval', 'readwrite');
-      tx.objectStore('keyval').put({ format: 'simplecad', version: 1, objects: [{ kind: 'zzz' }, { kind: 'group', children: 3 }, { kind: 'sphere' }] }, 'simplecad.doc');
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    };
-    req.onerror = () => reject(req.error);
-  }));
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('keyval-store');
+        req.onsuccess = () => {
+          const tx = req.result.transaction('keyval', 'readwrite');
+          tx.objectStore('keyval').put(
+            { format: 'simplecad', version: 1, objects: [{ kind: 'zzz' }, { kind: 'group', children: 3 }, { kind: 'sphere' }] },
+            'simplecad.doc',
+          );
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        };
+        req.onerror = () => reject(req.error);
+      }),
+  );
   await page.reload();
   await ready(page);
   expect((await objects(page)).map((o) => o.kind)).toEqual(['sphere']);

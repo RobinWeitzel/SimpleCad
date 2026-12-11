@@ -108,4 +108,3 @@ describe('floor point in side views', () => {
     expect(pl.distanceToPoint(new THREE.Vector3(5, 3, 9))).toBeCloseTo(0);
   });
 });
-

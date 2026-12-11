@@ -80,7 +80,8 @@ export class Viewport {
   snapshot(scale = 2): Promise<Blob> {
     const r = this.renderer;
     const ratio = r.getPixelRatio();
-    const w = this.container.clientWidth, h = this.container.clientHeight;
+    const w = this.container.clientWidth,
+      h = this.container.clientHeight;
     this.grid.visible = false;
     r.setClearColor(0xffffff);
     r.setPixelRatio(scale);
@@ -88,7 +89,8 @@ export class Viewport {
     r.render(this.scene, this.view);
     // toBlob must run before the next frame clears the drawing buffer.
     const done = new Promise<Blob>((resolve, reject) =>
-      this.canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('snapshot failed'))), 'image/png'));
+      this.canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('snapshot failed'))), 'image/png'),
+    );
     this.grid.visible = true;
     r.setClearColor(0xf4f5f7);
     r.setPixelRatio(ratio);

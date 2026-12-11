@@ -21,7 +21,11 @@ describe('sanitizeDoc', () => {
   });
 
   it('repairs missing and invalid fields', () => {
-    const r = sanitizeDoc(doc([{ kind: 'cylinder', pos: [1, 'a', null], rot: 'x', mode: 'weird', color: 'red', params: { dia: -5, h: 'tall' }, hidden: 'yes' }]))!;
+    const r = sanitizeDoc(
+      doc([
+        { kind: 'cylinder', pos: [1, 'a', null], rot: 'x', mode: 'weird', color: 'red', params: { dia: -5, h: 'tall' }, hidden: 'yes' },
+      ]),
+    )!;
     const o = r.doc.objects[0] as ShapeObj;
     expect(r.skipped).toBe(0);
     expect(o.id).toMatch(/.+/);
@@ -34,10 +38,19 @@ describe('sanitizeDoc', () => {
   });
 
   it('makes ids unique, also inside groups', () => {
-    const r = sanitizeDoc(doc([
-      { id: 'a', kind: 'box' },
-      { id: 'a', kind: 'group', children: [{ id: 'a', kind: 'sphere' }, { id: 'b', kind: 'cone', mode: 'hole' }] },
-    ]))!;
+    const r = sanitizeDoc(
+      doc([
+        { id: 'a', kind: 'box' },
+        {
+          id: 'a',
+          kind: 'group',
+          children: [
+            { id: 'a', kind: 'sphere' },
+            { id: 'b', kind: 'cone', mode: 'hole' },
+          ],
+        },
+      ]),
+    )!;
     const g = r.doc.objects[1] as GroupObj;
     const ids = [r.doc.objects[0].id, g.id, ...g.children.map((c) => c.id)];
     expect(new Set(ids).size).toBe(4);
@@ -52,10 +65,16 @@ describe('sanitizeDoc', () => {
 
   it('a repaired document can always be built', async () => {
     const k = await loadKernel();
-    const r = parseDoc(doc([
-      { kind: 'torus', params: { dia: 1e9, t: NaN } },
-      { kind: 'group', pos: [0, 0, 'x'], children: [{ kind: 'prism', params: { n: 2.6 } }, { kind: 'bogus' }, { kind: 'wedge', mode: 'hole' }] },
-    ]))!;
+    const r = parseDoc(
+      doc([
+        { kind: 'torus', params: { dia: 1e9, t: NaN } },
+        {
+          kind: 'group',
+          pos: [0, 0, 'x'],
+          children: [{ kind: 'prism', params: { n: 2.6 } }, { kind: 'bogus' }, { kind: 'wedge', mode: 'hole' }],
+        },
+      ]),
+    )!;
     expect(r.skipped).toBe(1);
     for (const o of r.doc.objects) expect(evaluate(k, o).indices.length).toBeGreaterThan(0);
   });

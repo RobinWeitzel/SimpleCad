@@ -12,7 +12,16 @@ export async function ready(page: Page): Promise<void> {
 }
 
 export function box(id: string, x = 0, extra: Partial<Obj> = {}): Obj {
-  return { id, kind: 'box', params: { w: 20, d: 20, h: 20, r: 0 }, pos: [x, 0, 0], rot: [0, 0, 0], mode: 'solid', color: '#4f86f7', ...extra } as Obj;
+  return {
+    id,
+    kind: 'box',
+    params: { w: 20, d: 20, h: 20, r: 0 },
+    pos: [x, 0, 0],
+    rot: [0, 0, 0],
+    mode: 'solid',
+    color: '#4f86f7',
+    ...extra,
+  } as Obj;
 }
 
 /** Replace the scene's objects (one undo step) and clear the selection. */
@@ -42,12 +51,15 @@ export function screenOf(page: Page, p: [number, number, number]): Promise<[numb
 
 /** Set the view without animation and frame everything. */
 export async function view(page: Page, name: 'top' | 'front' | 'right' | 'iso', ortho = false): Promise<void> {
-  await page.evaluate(([name, ortho]) => {
-    const a = window.simplecad;
-    a.vp.setOrthographic(ortho as boolean);
-    a.vp.setView(name as 'top' | 'front' | 'right' | 'iso', false);
-    a.fitAll(false);
-  }, [name, ortho] as const);
+  await page.evaluate(
+    ([name, ortho]) => {
+      const a = window.simplecad;
+      a.vp.setOrthographic(ortho as boolean);
+      a.vp.setView(name as 'top' | 'front' | 'right' | 'iso', false);
+      a.fitAll(false);
+    },
+    [name, ortho] as const,
+  );
   // Let a frame render so picking sees the new camera.
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }

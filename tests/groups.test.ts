@@ -9,7 +9,8 @@ const r = (v: THREE.Vector3) => v.toArray().map((n) => Math.round(n * 1000) / 10
 
 describe('group / ungroup', () => {
   it('groups around the footprint centre and round-trips', () => {
-    const a = box(0, 0), b = box(30, 10, 5);
+    const a = box(0, 0),
+      b = box(30, 10, 5);
     const g = groupObjs([a, b], [a.id, b.id])!;
     expect(g.objs).toHaveLength(1);
     const grp = g.objs[0];
@@ -18,11 +19,15 @@ describe('group / ungroup', () => {
     expect(r(worldBox(grp).min)).toEqual([-5, -5, 0]);
     expect(r(worldBox(grp).max)).toEqual([35, 15, 15]);
     const u = ungroupObjs(g.objs, grp.id)!;
-    expect(u.objs.map((o) => o.pos)).toEqual([[0, 0, 0], [30, 10, 5]]);
+    expect(u.objs.map((o) => o.pos)).toEqual([
+      [0, 0, 0],
+      [30, 10, 5],
+    ]);
   });
 
   it('keeps world placement when ungrouping a moved, turned group', () => {
-    const a = box(10, 0), b = box(-10, 0);
+    const a = box(10, 0),
+      b = box(-10, 0);
     const g = groupObjs([a, b], [a.id, b.id])!;
     const turned = { ...g.objs[0], pos: [100, 0, 0] as [number, number, number], rot: [0, 0, 90] as [number, number, number] };
     const u = ungroupObjs([turned], turned.id)!;
@@ -38,7 +43,8 @@ describe('group / ungroup', () => {
   });
 
   it('ungrouping a hole group makes its parts holes', () => {
-    const a = box(0, 0), b = box(20, 0);
+    const a = box(0, 0),
+      b = box(20, 0);
     const g = groupObjs([a, b], [a.id, b.id])!;
     const hole = { ...g.objs[0], mode: 'hole' as const };
     expect(ungroupObjs([hole], hole.id)!.objs.every((o) => o.mode === 'hole')).toBe(true);
@@ -47,7 +53,8 @@ describe('group / ungroup', () => {
 
 describe('levels', () => {
   it('edits inside a group', () => {
-    const a = box(0, 0), b = box(20, 0);
+    const a = box(0, 0),
+      b = box(20, 0);
     const g = groupObjs([a, b], [a.id, b.id])!;
     const doc = addObjects(emptyDoc(), g.objs);
     const path = [g.id];
@@ -61,7 +68,8 @@ describe('levels', () => {
 
 describe('align', () => {
   it('aligns to the first object', () => {
-    const a = box(0, 0, 0, 10), b = box(50, 3, 0, 30);
+    const a = box(0, 0, 0, 10),
+      b = box(50, 3, 0, 30);
     const out = alignObjs([a, b], [a.id, b.id], 'x', 'max');
     expect(r(worldBox(out[1]).max)[0]).toBe(5);
     const mid = alignObjs([a, b], [a.id, b.id], 'y', 'mid');

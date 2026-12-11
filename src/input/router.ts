@@ -44,11 +44,19 @@ export class InputRouter {
     window.addEventListener('pointerup', (e) => this.onUp(e), true);
     window.addEventListener('pointercancel', (e) => this.onUp(e, true), true);
     window.addEventListener('keydown', (e) => this.onKey(e));
-    window.addEventListener('keyup', (e) => { if (e.key === 'Alt') this.app.holdSnap('alt', false); });
-    window.addEventListener('blur', () => { this.app.holdSnap('alt', false); this.app.holdSnap('barrel', false); this.app.holdSnap('finger', false); });
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'Alt') this.app.holdSnap('alt', false);
+    });
+    window.addEventListener('blur', () => {
+      this.app.holdSnap('alt', false);
+      this.app.holdSnap('barrel', false);
+      this.app.holdSnap('finger', false);
+    });
   }
 
-  private get canvas() { return this.app.vp.canvas; }
+  private get canvas() {
+    return this.app.vp.canvas;
+  }
 
   private ev(e: PointerEvent): PenEvent {
     return { px: this.app.vp.local(e.clientX, e.clientY), shift: e.shiftKey || e.ctrlKey || e.metaKey, pointerType: e.pointerType };
@@ -65,13 +73,21 @@ export class InputRouter {
       this.touches.set(e.pointerId, { start: [e.clientX, e.clientY], moved: false, blocked });
       if (!this.gesture) this.gesture = { max: 0, t0: e.timeStamp, moved: false, camera: this.app.vp.cameraState() };
       this.gesture.max = Math.max(this.gesture.max, this.touches.size);
-      if (blocked) { e.stopImmediatePropagation(); e.preventDefault(); this.restingFinger(); }
+      if (blocked) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        this.restingFinger();
+      }
       return;
     }
     if (!this.isPenLike(e) || e.button !== 0) return; // right/middle mouse → camera
     e.stopImmediatePropagation();
     e.preventDefault();
-    try { this.canvas.setPointerCapture(e.pointerId); } catch { /* synthetic event */ }
+    try {
+      this.canvas.setPointerCapture(e.pointerId);
+    } catch {
+      /* synthetic event */
+    }
     if (e.pointerType === 'pen') this.rejectPalm(e.timeStamp);
     this.penId = e.pointerId;
     this.lastPenTime = e.timeStamp;
@@ -88,7 +104,10 @@ export class InputRouter {
         t.moved = true;
         if (this.gesture) this.gesture.moved = true;
       }
-      if (t.blocked) { e.stopImmediatePropagation(); this.restingFinger(); }
+      if (t.blocked) {
+        e.stopImmediatePropagation();
+        this.restingFinger();
+      }
       return;
     }
     if (!this.isPenLike(e)) return;
@@ -109,7 +128,10 @@ export class InputRouter {
       const t = this.touches.get(e.pointerId);
       if (!t) return;
       this.touches.delete(e.pointerId);
-      if (t.blocked) { e.stopImmediatePropagation(); this.restingFinger(); }
+      if (t.blocked) {
+        e.stopImmediatePropagation();
+        this.restingFinger();
+      }
       if (this.touches.size === 0 && this.gesture) {
         const g = this.gesture;
         this.gesture = null;
@@ -178,16 +200,55 @@ export class InputRouter {
     if (t?.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) return;
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
-    if (mod && key === 'z') { e.preventDefault(); if (e.shiftKey) this.app.redo(); else this.app.undo(); return; }
-    if (mod && key === 'y') { e.preventDefault(); this.app.redo(); return; }
-    if (mod && key === 'd') { e.preventDefault(); this.app.duplicateSelection(); return; }
-    if (mod && key === 'a') { e.preventDefault(); this.app.selectAll(); return; }
-    if (mod && key === 's') { e.preventDefault(); this.app.saveFile(); return; }
-    if (mod && key === 'o') { e.preventDefault(); void this.app.openFile(); return; }
-    if (mod && key === 'g') { e.preventDefault(); if (e.shiftKey) this.app.ungroupSelection(); else this.app.groupSelection(); return; }
-    if (e.key === 'Alt') { e.preventDefault(); this.app.holdSnap('alt', true); return; }
+    if (mod && key === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) this.app.redo();
+      else this.app.undo();
+      return;
+    }
+    if (mod && key === 'y') {
+      e.preventDefault();
+      this.app.redo();
+      return;
+    }
+    if (mod && key === 'd') {
+      e.preventDefault();
+      this.app.duplicateSelection();
+      return;
+    }
+    if (mod && key === 'a') {
+      e.preventDefault();
+      this.app.selectAll();
+      return;
+    }
+    if (mod && key === 's') {
+      e.preventDefault();
+      this.app.saveFile();
+      return;
+    }
+    if (mod && key === 'o') {
+      e.preventDefault();
+      void this.app.openFile();
+      return;
+    }
+    if (mod && key === 'g') {
+      e.preventDefault();
+      if (e.shiftKey) this.app.ungroupSelection();
+      else this.app.groupSelection();
+      return;
+    }
+    if (e.key === 'Alt') {
+      e.preventDefault();
+      this.app.holdSnap('alt', true);
+      return;
+    }
     const arrows: Record<string, [number, number, number]> = {
-      arrowleft: [-1, 0, 0], arrowright: [1, 0, 0], arrowup: [0, 1, 0], arrowdown: [0, -1, 0], pageup: [0, 0, 1], pagedown: [0, 0, -1],
+      arrowleft: [-1, 0, 0],
+      arrowright: [1, 0, 0],
+      arrowup: [0, 1, 0],
+      arrowdown: [0, -1, 0],
+      pageup: [0, 0, 1],
+      pagedown: [0, 0, -1],
     };
     if (arrows[key] && !mod && this.app.selection.value.length) {
       e.preventDefault();
@@ -196,22 +257,58 @@ export class InputRouter {
     }
     if (mod || e.altKey) return;
     switch (key) {
-      case 'g': if (e.shiftKey) this.app.ungroupSelection(); else this.app.groupSelection(); break;
-      case 'h': this.app.toggleHole(); break;
-      case 'm': this.app.toggleMeasure(); break;
-      case 'enter': { const o = this.app.selectedObj.value; if (o?.kind !== 'group') return; this.app.enterGroup(o.id); break; }
-      case 'delete': case 'backspace': this.app.deleteSelection(); break;
-      case 'escape': this.app.escape(); break;
-      case 'b': this.app.startPlace('box'); break;
-      case 'c': this.app.startPlace('cylinder'); break;
-      case 's': this.app.startPlace('sphere'); break;
-      case 'd': this.app.duplicateSelection(); break;
-      case 'f': this.app.fitAll(); break;
-      case '1': this.app.vp.setView('top'); break;
-      case '2': this.app.vp.setView('front'); break;
-      case '3': this.app.vp.setView('right'); break;
-      case '0': this.app.vp.setView('iso'); break;
-      default: return;
+      case 'g':
+        if (e.shiftKey) this.app.ungroupSelection();
+        else this.app.groupSelection();
+        break;
+      case 'h':
+        this.app.toggleHole();
+        break;
+      case 'm':
+        this.app.toggleMeasure();
+        break;
+      case 'enter': {
+        const o = this.app.selectedObj.value;
+        if (o?.kind !== 'group') return;
+        this.app.enterGroup(o.id);
+        break;
+      }
+      case 'delete':
+      case 'backspace':
+        this.app.deleteSelection();
+        break;
+      case 'escape':
+        this.app.escape();
+        break;
+      case 'b':
+        this.app.startPlace('box');
+        break;
+      case 'c':
+        this.app.startPlace('cylinder');
+        break;
+      case 's':
+        this.app.startPlace('sphere');
+        break;
+      case 'd':
+        this.app.duplicateSelection();
+        break;
+      case 'f':
+        this.app.fitAll();
+        break;
+      case '1':
+        this.app.vp.setView('top');
+        break;
+      case '2':
+        this.app.vp.setView('front');
+        break;
+      case '3':
+        this.app.vp.setView('right');
+        break;
+      case '0':
+        this.app.vp.setView('iso');
+        break;
+      default:
+        return;
     }
     e.preventDefault();
   }

@@ -5,7 +5,18 @@ import { SHAPES } from '../model/shapes';
 import { mapIds } from '../model/doc';
 import type { Obj, ShapeObj } from '../model/types';
 import { snap } from '../geom/snap';
-import { closestOnLine, extents, localBox, objMatrix, quatFromRot, resize, rotateWorld, worldBox, clean, type Axis } from '../geom/transform';
+import {
+  closestOnLine,
+  extents,
+  localBox,
+  objMatrix,
+  quatFromRot,
+  resize,
+  rotateWorld,
+  worldBox,
+  clean,
+  type Axis,
+} from '../geom/transform';
 import { fmt } from '../ui/expr';
 
 const DRAG_PX = 4;
@@ -32,8 +43,10 @@ const SIZE_HANDLES: HandleDef[] = [
 ];
 const ALL_HANDLES: HandleDef[] = [...SIZE_HANDLES, { id: 'lift', kind: 'lift' }, { id: 'spin', kind: 'spin' }];
 
-const ICON_LIFT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
-const ICON_SPIN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>';
+const ICON_LIFT =
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+const ICON_SPIN =
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>';
 
 interface Drag {
   def: HandleDef;
@@ -49,7 +62,11 @@ interface Drag {
 }
 
 /** A dimension label: which parameter it edits and which box edge it sits on. */
-interface LabelDef { key: string; text: (o: ShapeObj) => string; edge: 'x' | 'y' | 'z' }
+interface LabelDef {
+  key: string;
+  text: (o: ShapeObj) => string;
+  edge: 'x' | 'y' | 'z';
+}
 
 function labelsFor(o: ShapeObj): LabelDef[] {
   const a = SHAPES[o.kind].axes;
@@ -107,7 +124,10 @@ export class HandlesOverlay {
     effect(() => {
       const o = app.selectedShape.value;
       const k = o ? o.kind : '';
-      if (k !== kind) { kind = k; this.buildLabels(o); }
+      if (k !== kind) {
+        kind = k;
+        this.buildLabels(o);
+      }
     });
   }
 
@@ -154,7 +174,8 @@ export class HandlesOverlay {
     /** Screen point pushed away from the object's centre by `dist` px. */
     const outward = (px: [number, number] | null, dist: number): [number, number] | null => {
       if (!px || !centerPx) return null;
-      const dx = px[0] - centerPx[0], dy = px[1] - centerPx[1];
+      const dx = px[0] - centerPx[0],
+        dy = px[1] - centerPx[1];
       const l = Math.hypot(dx, dy) || 1;
       return [px[0] + (dx / l) * dist, px[1] + (dy / l) * dist];
     };
@@ -162,8 +183,10 @@ export class HandlesOverlay {
     const facing = (p: THREE.Vector3) => p.clone().sub(center).dot(cam.clone().sub(p)) > 0;
 
     const sizeAt: Record<string, THREE.Vector3> = {
-      'x+': w(b.max.x, 0, midZ), 'x-': w(b.min.x, 0, midZ),
-      'y+': w(0, b.max.y, midZ), 'y-': w(0, b.min.y, midZ),
+      'x+': w(b.max.x, 0, midZ),
+      'x-': w(b.min.x, 0, midZ),
+      'y+': w(0, b.max.y, midZ),
+      'y-': w(0, b.min.y, midZ),
       'z+': w(0, 0, b.max.z),
     };
     const shape = o.kind === 'group' ? null : o;
@@ -178,7 +201,12 @@ export class HandlesOverlay {
     place(this.els.get('lift')!, project(top.clone().setZ(top.z + vp.pixelSize(app.toWorld(top)) * LIFT_OFFSET_PX)));
 
     // Bottom corners and vertical edges on screen, to keep things apart.
-    const corners = [[b.min.x, b.min.y], [b.max.x, b.min.y], [b.max.x, b.max.y], [b.min.x, b.max.y]]
+    const corners = [
+      [b.min.x, b.min.y],
+      [b.max.x, b.min.y],
+      [b.max.x, b.max.y],
+      [b.min.x, b.max.y],
+    ]
       .map(([x, y]) => ({ x, y, px: project(w(x, y, b.min.z)) }))
       .filter((c): c is { x: number; y: number; px: [number, number] } => !!c.px);
     // Spin handle: just outside the left-most bottom corner.
@@ -314,15 +342,20 @@ export class HandlesOverlay {
     if (cancelled) return;
     // A tap: type the value instead.
     const o = d.obj;
-    if (d.def.kind === 'size') { if (o.kind !== 'group') this.editParam(SHAPES[o.kind].axes[d.def.axis!]); }
-    else if (d.def.kind === 'lift') {
+    if (d.def.kind === 'size') {
+      if (o.kind !== 'group') this.editParam(SHAPES[o.kind].axes[d.def.axis!]);
+    } else if (d.def.kind === 'lift') {
       this.app.openKeypad({
-        title: 'Bottom above floor', value: clean(worldBox(o).min.z, 4), unit: 'mm',
+        title: 'Bottom above floor',
+        value: clean(worldBox(o).min.z, 4),
+        unit: 'mm',
         onOk: (v) => this.app.setBottom(v),
       });
     } else {
       this.app.openKeypad({
-        title: 'Turn by', value: 90, unit: '°',
+        title: 'Turn by',
+        value: 90,
+        unit: '°',
         onOk: (v) => this.app.rotateSelection('z', v),
       });
     }
@@ -333,8 +366,12 @@ export class HandlesOverlay {
     if (!o) return;
     const def = SHAPES[o.kind].params.find((p) => p.key === key)!;
     this.app.openKeypad({
-      title: `${SHAPES[o.kind].label} ${def.label.toLowerCase()}`, value: o.params[key], unit: def.unit ?? 'mm',
-      min: def.min, max: def.max, integer: def.integer,
+      title: `${SHAPES[o.kind].label} ${def.label.toLowerCase()}`,
+      value: o.params[key],
+      unit: def.unit ?? 'mm',
+      min: def.min,
+      max: def.max,
+      integer: def.integer,
       onOk: (v) => this.app.editShapes((x) => ({ ...x, params: { ...x.params, [key]: clean(v) } })),
     });
   }

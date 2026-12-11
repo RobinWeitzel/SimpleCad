@@ -8,7 +8,9 @@ test.beforeEach(async ({ page }) => {
 
 test('the lift handle shows and sets the height of the bottom', async ({ page }) => {
   // A cylinder lying on its side on the floor: its base centre is 10 up.
-  await setObjects(page, [{ id: 'c', kind: 'cylinder', params: { dia: 20, h: 40 }, pos: [0, -20, 10], rot: [90, 0, 0], mode: 'solid', color: '#4f86f7' }]);
+  await setObjects(page, [
+    { id: 'c', kind: 'cylinder', params: { dia: 20, h: 40 }, pos: [0, -20, 10], rot: [90, 0, 0], mode: 'solid', color: '#4f86f7' },
+  ]);
   await page.evaluate(() => window.simplecad.select(['c']));
   await page.locator('.handle-lift').click();
   await expect(page.locator('.keypad h3')).toHaveText('Bottom above floor');
@@ -42,14 +44,20 @@ test('the measure tool cleans up after itself', async ({ page }) => {
     const a = window.simplecad;
     const cbs = (a.vp as unknown as { frameCbs: unknown[] }).frameCbs;
     const n = cbs.length;
-    for (let i = 0; i < 5; i++) { a.toggleMeasure(); a.toggleMeasure(); }
+    for (let i = 0; i < 5; i++) {
+      a.toggleMeasure();
+      a.toggleMeasure();
+    }
     return [n, cbs.length];
   });
   expect(after).toBe(before);
 });
 
 test('the measure tool snaps to corners and centres', async ({ page }) => {
-  await setObjects(page, [box('b'), { id: 's', kind: 'sphere', params: { dia: 30 }, pos: [60, 0, 0], rot: [0, 0, 0], mode: 'solid', color: '#4f86f7' }]);
+  await setObjects(page, [
+    box('b'),
+    { id: 's', kind: 'sphere', params: { dia: 30 }, pos: [60, 0, 0], rot: [0, 0, 0], mode: 'solid', color: '#4f86f7' },
+  ]);
   await view(page, 'iso');
   await page.evaluate(() => window.simplecad.toggleMeasure());
   const cursorNear = async (p: [number, number, number], dx: number, dy: number) => {
@@ -76,7 +84,15 @@ test.describe('palm rejection', () => {
     const touch = (type: string, x = 0, y = 0) =>
       cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
     const pen = (type: 'mousePressed' | 'mouseReleased') =>
-      cdp.send('Input.dispatchMouseEvent', { type, x: 300, y: 300, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1, pointerType: 'pen' });
+      cdp.send('Input.dispatchMouseEvent', {
+        type,
+        x: 300,
+        y: 300,
+        button: 'left',
+        buttons: type === 'mousePressed' ? 1 : 0,
+        clickCount: 1,
+        pointerType: 'pen',
+      });
 
     // A finger alone still orbits.
     const c0 = await camera(page);

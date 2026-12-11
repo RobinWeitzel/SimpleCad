@@ -41,7 +41,10 @@ export function sanitizeDoc(data: unknown): ParseResult | null {
   let skipped = 0;
 
   const obj = (v: unknown): Obj | null => {
-    if (!isRecord(v)) { skipped++; return null; }
+    if (!isRecord(v)) {
+      skipped++;
+      return null;
+    }
     let id = typeof v.id === 'string' && v.id ? v.id : newId();
     if (ids.has(id)) id = newId();
     ids.add(id);
@@ -49,7 +52,7 @@ export function sanitizeDoc(data: unknown): ParseResult | null {
       id,
       pos: vec3(v.pos),
       rot: vec3(v.rot),
-      mode: v.mode === 'hole' ? 'hole' as const : 'solid' as const,
+      mode: v.mode === 'hole' ? ('hole' as const) : ('solid' as const),
       color: typeof v.color === 'string' && HEX.test(v.color) ? v.color : FALLBACK_COLOR,
       ...(typeof v.name === 'string' ? { name: v.name } : {}),
       ...(v.hidden === true ? { hidden: true } : {}),
@@ -57,10 +60,16 @@ export function sanitizeDoc(data: unknown): ParseResult | null {
     };
     if (v.kind === 'group') {
       const children = list(v.children);
-      if (!children.length) { skipped++; return null; }
+      if (!children.length) {
+        skipped++;
+        return null;
+      }
       return { ...base, kind: 'group', children };
     }
-    if (typeof v.kind !== 'string' || !SHAPE_KINDS.includes(v.kind as ShapeKind)) { skipped++; return null; }
+    if (typeof v.kind !== 'string' || !SHAPE_KINDS.includes(v.kind as ShapeKind)) {
+      skipped++;
+      return null;
+    }
     const kind = v.kind as ShapeKind;
     const raw = isRecord(v.params) ? v.params : {};
     return { ...base, kind, params: normalizeParams(kind, raw as Record<string, number>) };

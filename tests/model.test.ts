@@ -67,7 +67,9 @@ describe('shapes', () => {
 
   it('every shape builds a valid solid on z = 0 whose bounds match its size', async () => {
     const k = await loadKernel();
-    const variants = SHAPE_KINDS.flatMap((kind) => [defaultParams(kind), { ...defaultParams(kind), n: 5, r: 4, top: 8, wall: 3 }].map((p) => [kind, p] as const));
+    const variants = SHAPE_KINDS.flatMap((kind) =>
+      [defaultParams(kind), { ...defaultParams(kind), n: 5, r: 4, top: 8, wall: 3 }].map((p) => [kind, p] as const),
+    );
     for (const [kind, p] of variants) {
       const m = SHAPES[kind].build(k, normalizeParams(kind, p));
       expect(m.status(), kind).toBe('NoError');
@@ -89,7 +91,8 @@ describe('shapes', () => {
     expect(rb.volume()).toBeCloseTo((400 - (4 - Math.PI) * 25) * 10, -1);
     const tb = SHAPES.tube.build(k, { dia: 20, wall: 2, h: 10 });
     expect(tb.volume()).toBeCloseTo(Math.PI * (100 - 64) * 10, -1);
-    rb.delete(); tb.delete();
+    rb.delete();
+    tb.delete();
   });
 
   it('cache key depends only on normalized params', () => {

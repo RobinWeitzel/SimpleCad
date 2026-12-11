@@ -10,10 +10,14 @@ export type ViewName = 'top' | 'front' | 'right' | 'iso';
  */
 export function viewDirection(name: ViewName): Vec3 {
   switch (name) {
-    case 'top': return norm3([0, -1e-4, 1]);
-    case 'front': return [0, -1, 0];
-    case 'right': return [1, 0, 0];
-    case 'iso': return norm3([1, -1.2, 0.9]);
+    case 'top':
+      return norm3([0, -1e-4, 1]);
+    case 'front':
+      return [0, -1, 0];
+    case 'right':
+      return [1, 0, 0];
+    case 'iso':
+      return norm3([1, -1.2, 0.9]);
   }
 }
 

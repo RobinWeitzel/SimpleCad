@@ -7,7 +7,8 @@ import { objects, open, screenOf, tap } from './helpers';
 
 async function typeOnKeypad(page: Page, value: string) {
   await expect(page.locator('.keypad')).toBeVisible();
-  for (const k of value) await tapLocator(page, page.locator('.keypad .keys button', { hasText: new RegExp(`^${k.replace('.', '\\.')}$`) }));
+  for (const k of value)
+    await tapLocator(page, page.locator('.keypad .keys button', { hasText: new RegExp(`^${k.replace('.', '\\.')}$`) }));
   await tapLocator(page, page.locator('.keypad .ok'));
   await expect(page.locator('.keypad')).toBeHidden();
 }
@@ -77,10 +78,7 @@ test('place, size, cut, group and export', async ({ page }) => {
 
   // Export STL: a box with a round hole through it.
   await tapLocator(page, page.locator('button[title="Menu"]'));
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    tapLocator(page, page.locator('.menu button', { hasText: 'STL' })),
-  ]);
+  const [download] = await Promise.all([page.waitForEvent('download'), tapLocator(page, page.locator('.menu button', { hasText: 'STL' }))]);
   expect(download.suggestedFilename()).toMatch(/\.stl$/);
   const path = await download.path();
   const { tris, volume } = stlVolume(readFileSync(path));

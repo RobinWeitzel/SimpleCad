@@ -25,7 +25,9 @@ export class Autosave {
   constructor() {
     const flush = () => this.flush();
     window.addEventListener('pagehide', flush);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) flush();
+    });
   }
 
   schedule(doc: Doc): void {

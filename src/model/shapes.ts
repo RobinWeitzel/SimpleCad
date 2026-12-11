@@ -58,8 +58,14 @@ export const SHAPES: Record<ShapeKind, ShapeDef> = {
     build: (k, p) => {
       const r = Math.min(p.r, Math.min(p.w, p.d) / 2 - 0.01);
       if (r <= 0.01) return k.Manifold.cube([p.w, p.d, p.h], false).translate([-p.w / 2, -p.d / 2, 0]);
-      const x = p.w / 2 - r, y = p.d / 2 - r;
-      const corners = [[x, y], [-x, y], [-x, -y], [x, -y]].map(([cx, cy]) => k.CrossSection.circle(r, CIRCLE_SEGMENTS).translate([cx, cy]));
+      const x = p.w / 2 - r,
+        y = p.d / 2 - r;
+      const corners = [
+        [x, y],
+        [-x, y],
+        [-x, -y],
+        [x, -y],
+      ].map(([cx, cy]) => k.CrossSection.circle(r, CIRCLE_SEGMENTS).translate([cx, cy]));
       const outline = k.CrossSection.hull(corners);
       const m = outline.extrude(p.h);
       for (const c of [...corners, outline]) c.delete();
@@ -112,7 +118,13 @@ export const SHAPES: Record<ShapeKind, ShapeDef> = {
     axes: { x: 'w', y: 'd', z: 'h' },
     // A ramp: full height at the back (+y), down to nothing at the front.
     build: (k, p) => {
-      const tri = new k.CrossSection([[[-p.d / 2, 0], [p.d / 2, 0], [p.d / 2, p.h]]]);
+      const tri = new k.CrossSection([
+        [
+          [-p.d / 2, 0],
+          [p.d / 2, 0],
+          [p.d / 2, p.h],
+        ],
+      ]);
       const prism = tri.extrude(p.w);
       tri.delete();
       // (a, b, c) → (c − w/2, a, b): profile in the YZ plane, extruded along X.
@@ -132,7 +144,8 @@ export const SHAPES: Record<ShapeKind, ShapeDef> = {
     axes: { x: 's', y: 's', z: 'h' },
     size: (p) => {
       const pts = polygon(p.n, p.s);
-      const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+      const xs = pts.map((q) => q[0]),
+        ys = pts.map((q) => q[1]);
       return [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), p.h];
     },
     build: (k, p) => {

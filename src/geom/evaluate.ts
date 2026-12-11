@@ -57,10 +57,20 @@ function build(k: Kernel, o: Obj, colors: Map<number, string>, paint: boolean): 
   };
   const solids = o.children.filter((c) => c.mode === 'solid');
   const holes = o.children.filter((c) => c.mode === 'hole');
-  if (!solids.length) return unionAll(k, holes.map((c) => place(c, paint)));
-  const body = unionAll(k, solids.map((c) => place(c, paint)));
+  if (!solids.length)
+    return unionAll(
+      k,
+      holes.map((c) => place(c, paint)),
+    );
+  const body = unionAll(
+    k,
+    solids.map((c) => place(c, paint)),
+  );
   if (!holes.length) return body;
-  const cut = unionAll(k, holes.map((c) => place(c, false)));
+  const cut = unionAll(
+    k,
+    holes.map((c) => place(c, false)),
+  );
   const out = body.subtract(cut);
   body.delete();
   cut.delete();
@@ -112,12 +122,15 @@ function buildCut(k: Kernel, o: Obj, cutters: Obj[], colors: Map<number, string>
   const m = build(k, o, colors, o.mode === 'solid');
   if (!cutters.length) return m;
   const inv = objMatrix(o).invert();
-  const cut = unionAll(k, cutters.map((h) => {
-    const local = build(k, h, colors, false);
-    const placed = local.transform(mat(inv.clone().multiply(objMatrix(h))));
-    local.delete();
-    return placed;
-  }));
+  const cut = unionAll(
+    k,
+    cutters.map((h) => {
+      const local = build(k, h, colors, false);
+      const placed = local.transform(mat(inv.clone().multiply(objMatrix(h))));
+      local.delete();
+      return placed;
+    }),
+  );
   const out = m.subtract(cut);
   m.delete();
   cut.delete();
@@ -146,7 +159,10 @@ export function overlappingHoles(o: Obj, holes: Obj[]): Obj[] {
 }
 
 /** Plain mesh: positions and triangle indices. */
-export interface Mesh { positions: Float32Array; indices: Uint32Array }
+export interface Mesh {
+  positions: Float32Array;
+  indices: Uint32Array;
+}
 
 /**
  * Solid objects of a level as meshes in the parent frame, with the level's
@@ -163,21 +179,43 @@ export function levelMeshes(k: Kernel, objs: Obj[], only?: Iterable<string>, mer
     local.delete();
     return { obj: o, m };
   });
-  const parts = merge && placed.length > 1 ? [{ obj: placed[0].obj, m: unionAll(k, placed.map((p) => p.m)) }] : placed;
-  return parts.map(({ obj, m }) => {
-    const mesh = toMesh(m, new Map(), '');
-    m.delete();
-    return { obj, mesh: { positions: mesh.positions, indices: mesh.indices } };
-  }).filter((p) => p.mesh.indices.length > 0);
+  const parts =
+    merge && placed.length > 1
+      ? [
+          {
+            obj: placed[0].obj,
+            m: unionAll(
+              k,
+              placed.map((p) => p.m),
+            ),
+          },
+        ]
+      : placed;
+  return parts
+    .map(({ obj, m }) => {
+      const mesh = toMesh(m, new Map(), '');
+      m.delete();
+      return { obj, mesh: { positions: mesh.positions, indices: mesh.indices } };
+    })
+    .filter((p) => p.mesh.indices.length > 0);
 }
 
 /** Volume of an evaluated object (for tests and future readouts). */
 export function volumeOf(k: Kernel, o: Obj, cutters: Obj[] = []): number {
   const colors = new Map<number, string>();
   const m = build(k, o, colors, false);
-  if (!cutters.length) { const v = m.volume(); m.delete(); return v; }
+  if (!cutters.length) {
+    const v = m.volume();
+    m.delete();
+    return v;
+  }
   const inv = objMatrix(o).invert();
-  const parts = cutters.map((h) => { const l = build(k, h, colors, false); const p = l.transform(mat(inv.clone().multiply(objMatrix(h)))); l.delete(); return p; });
+  const parts = cutters.map((h) => {
+    const l = build(k, h, colors, false);
+    const p = l.transform(mat(inv.clone().multiply(objMatrix(h))));
+    l.delete();
+    return p;
+  });
   const cut = unionAll(k, parts);
   const out = m.subtract(cut);
   const v = out.volume();
@@ -191,8 +229,8 @@ export class MeshCache {
   constructor(private limit = 300) {}
 
   get(k: Kernel, o: Obj, cutters: Obj[]): { key: string; mesh: ColoredMesh } {
-    const key = geometryKey({ ...o, pos: [0, 0, 0], rot: [0, 0, 0] }) +
-      (cutters.length ? '-' + cutters.map((h) => cutterKey(o, h)).join(';') : '');
+    const key =
+      geometryKey({ ...o, pos: [0, 0, 0], rot: [0, 0, 0] }) + (cutters.length ? '-' + cutters.map((h) => cutterKey(o, h)).join(';') : '');
     let mesh = this.map.get(key);
     if (mesh) {
       this.map.delete(key);

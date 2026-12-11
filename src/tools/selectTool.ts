@@ -137,9 +137,14 @@ export class SelectTool implements Tool {
       dz = this.app.supportBelow(c, m.exclude, true) + m.lift - m.bottom;
     }
     const ids = m.ids;
-    this.app.preview(this.app.levelEdit(m.base, (objs) => mapIds(objs, ids, (o) => ({
-      ...o, pos: [clean(o.pos[0] + dx), clean(o.pos[1] + dy), clean(o.pos[2] + dz, 4)],
-    }))));
+    this.app.preview(
+      this.app.levelEdit(m.base, (objs) =>
+        mapIds(objs, ids, (o) => ({
+          ...o,
+          pos: [clean(o.pos[0] + dx), clean(o.pos[1] + dy), clean(o.pos[2] + dz, 4)],
+        })),
+      ),
+    );
   }
 
   up(e: PenEvent): void {

@@ -17,8 +17,14 @@ export function evaluate(src: string): number | null {
     return v;
   }
   function factor(): number {
-    if (peek() === '-') { i++; return -factor(); }
-    if (peek() === '+') { i++; return factor(); }
+    if (peek() === '-') {
+      i++;
+      return -factor();
+    }
+    if (peek() === '+') {
+      i++;
+      return factor();
+    }
     if (peek() === '(') {
       i++;
       const v = expr();

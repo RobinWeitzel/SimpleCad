@@ -1,6 +1,33 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { Ruler, Axis3d, ListChecks, Box, Circle, CircleDot, Cone, Copy, Cylinder, Donut, Hexagon, TriangleRight, Eye, EyeOff, Group, Magnet, Maximize, PanelRight, PanelTop, Redo2, Square, SquareDashed, Trash2, Undo2, Ungroup, X } from 'lucide-preact';
+import {
+  Ruler,
+  Axis3d,
+  ListChecks,
+  Box,
+  Circle,
+  CircleDot,
+  Cone,
+  Copy,
+  Cylinder,
+  Donut,
+  Hexagon,
+  TriangleRight,
+  Eye,
+  EyeOff,
+  Group,
+  Magnet,
+  Maximize,
+  PanelRight,
+  PanelTop,
+  Redo2,
+  Square,
+  SquareDashed,
+  Trash2,
+  Undo2,
+  Ungroup,
+  X,
+} from 'lucide-preact';
 import { App as Controller } from '../app';
 import type { ShapeKind } from '../model/types';
 import { SHAPES, SHAPE_KINDS } from '../model/shapes';
@@ -9,8 +36,13 @@ import { Properties } from './Properties';
 import { FileMenu } from './FileMenu';
 
 function Button(props: {
-  label: string; onClick?: () => void; onPointerDown?: (e: PointerEvent) => void;
-  disabled?: boolean; active?: boolean; children: ComponentChildren; hideLabel?: boolean;
+  label: string;
+  onClick?: () => void;
+  onPointerDown?: (e: PointerEvent) => void;
+  disabled?: boolean;
+  active?: boolean;
+  children: ComponentChildren;
+  hideLabel?: boolean;
 }) {
   return (
     <button
@@ -33,7 +65,14 @@ const SNAP_STEPS = [1, 5, 10, 0];
 function OrthoButton({ app }: { app: Controller }) {
   const [ortho, setOrtho] = useState(false);
   return (
-    <Button label={ortho ? 'Ortho' : 'Perspective'} active={ortho} onClick={() => { app.vp.setOrthographic(!ortho); setOrtho(!ortho); }}>
+    <Button
+      label={ortho ? 'Ortho' : 'Perspective'}
+      active={ortho}
+      onClick={() => {
+        app.vp.setOrthographic(!ortho);
+        setOrtho(!ortho);
+      }}
+    >
       <Axis3d size={20} />
     </Button>
   );
@@ -51,7 +90,14 @@ function SnapButton({ app }: { app: Controller }) {
 }
 
 const SHAPE_ICONS: Record<ShapeKind, typeof Box> = {
-  box: Box, cylinder: Cylinder, sphere: Circle, tube: CircleDot, cone: Cone, wedge: TriangleRight, prism: Hexagon, torus: Donut,
+  box: Box,
+  cylinder: Cylinder,
+  sphere: Circle,
+  tube: CircleDot,
+  cone: Cone,
+  wedge: TriangleRight,
+  prism: Hexagon,
+  torus: Donut,
 };
 
 function Library({ app }: { app: Controller }) {
@@ -90,13 +136,43 @@ function ContextBar({ app }: { app: Controller }) {
   return (
     <div class="contextbar" role="toolbar" aria-label="Selection">
       <span class="count">{n === 1 ? '1 object' : `${n} objects`}</span>
-      <Button label="Select more" active={app.addMode.value} onClick={() => { app.addMode.value = !app.addMode.value; }}><ListChecks size={20} /></Button>
-      {n >= 2 && <Button label="Group" onClick={() => app.groupSelection()}><Group size={20} /></Button>}
-      {one?.kind === 'group' && <Button label="Ungroup" onClick={() => app.ungroupSelection()}><Ungroup size={20} /></Button>}
-      <Button label={holes ? 'Solid' : 'Hole'} active={holes} onClick={() => app.toggleHole()}><SquareDashed size={20} /></Button>
-      <Button label="Duplicate" onClick={() => app.duplicateSelection()}><Copy size={20} /></Button>
-      <Button label="Delete" onClick={() => app.deleteSelection()}><Trash2 size={20} /></Button>
-      <Button label="Done" onClick={() => { app.select([]); app.addMode.value = false; }}><X size={20} /></Button>
+      <Button
+        label="Select more"
+        active={app.addMode.value}
+        onClick={() => {
+          app.addMode.value = !app.addMode.value;
+        }}
+      >
+        <ListChecks size={20} />
+      </Button>
+      {n >= 2 && (
+        <Button label="Group" onClick={() => app.groupSelection()}>
+          <Group size={20} />
+        </Button>
+      )}
+      {one?.kind === 'group' && (
+        <Button label="Ungroup" onClick={() => app.ungroupSelection()}>
+          <Ungroup size={20} />
+        </Button>
+      )}
+      <Button label={holes ? 'Solid' : 'Hole'} active={holes} onClick={() => app.toggleHole()}>
+        <SquareDashed size={20} />
+      </Button>
+      <Button label="Duplicate" onClick={() => app.duplicateSelection()}>
+        <Copy size={20} />
+      </Button>
+      <Button label="Delete" onClick={() => app.deleteSelection()}>
+        <Trash2 size={20} />
+      </Button>
+      <Button
+        label="Done"
+        onClick={() => {
+          app.select([]);
+          app.addMode.value = false;
+        }}
+      >
+        <X size={20} />
+      </Button>
     </div>
   );
 }
@@ -110,7 +186,9 @@ export function App() {
     setApp(a);
     (window as unknown as { simplecad: unknown }).simplecad = a; // debug / e2e hook
     // Drop a saved file anywhere to open it.
-    const over = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); };
+    const over = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
+    };
     const drop = (e: DragEvent) => {
       const f = e.dataTransfer?.files[0];
       if (!f) return;
@@ -129,24 +207,43 @@ export function App() {
           <>
             <FileMenu app={app} />
             <div class="group">
-              <Button label="Undo" disabled={!app.canUndo.value} onClick={() => app.undo()}><Undo2 size={20} /></Button>
-              <Button label="Redo" disabled={!app.canRedo.value} onClick={() => app.redo()}><Redo2 size={20} /></Button>
+              <Button label="Undo" disabled={!app.canUndo.value} onClick={() => app.undo()}>
+                <Undo2 size={20} />
+              </Button>
+              <Button label="Redo" disabled={!app.canRedo.value} onClick={() => app.redo()}>
+                <Redo2 size={20} />
+              </Button>
             </div>
             <div class="group">
-              <Button label="Measure" active={app.toolId.value === 'measure'} onClick={() => app.toggleMeasure()}><Ruler size={20} /></Button>
+              <Button label="Measure" active={app.toolId.value === 'measure'} onClick={() => app.toggleMeasure()}>
+                <Ruler size={20} />
+              </Button>
               <SnapButton app={app} />
-              <Button label={app.doc.value.settings.showHoles ? 'Holes shown' : 'Holes hidden'} active={app.doc.value.settings.showHoles}
-                onClick={() => app.setShowHoles(!app.doc.value.settings.showHoles)}>
+              <Button
+                label={app.doc.value.settings.showHoles ? 'Holes shown' : 'Holes hidden'}
+                active={app.doc.value.settings.showHoles}
+                onClick={() => app.setShowHoles(!app.doc.value.settings.showHoles)}
+              >
                 {app.doc.value.settings.showHoles ? <Eye size={20} /> : <EyeOff size={20} />}
               </Button>
             </div>
             <nav class="group views" aria-label="Views">
-              <Button label="Top" onClick={() => app.vp.setView('top')}><PanelTop size={20} /></Button>
-              <Button label="Front" onClick={() => app.vp.setView('front')}><Square size={20} /></Button>
-              <Button label="Right" onClick={() => app.vp.setView('right')}><PanelRight size={20} /></Button>
-              <Button label="3D" onClick={() => app.vp.setView('iso')}><Box size={20} /></Button>
+              <Button label="Top" onClick={() => app.vp.setView('top')}>
+                <PanelTop size={20} />
+              </Button>
+              <Button label="Front" onClick={() => app.vp.setView('front')}>
+                <Square size={20} />
+              </Button>
+              <Button label="Right" onClick={() => app.vp.setView('right')}>
+                <PanelRight size={20} />
+              </Button>
+              <Button label="3D" onClick={() => app.vp.setView('iso')}>
+                <Box size={20} />
+              </Button>
               <OrthoButton app={app} />
-              <Button label="Fit" onClick={() => app.fitAll()}><Maximize size={20} /></Button>
+              <Button label="Fit" onClick={() => app.fitAll()}>
+                <Maximize size={20} />
+              </Button>
             </nav>
           </>
         )}
@@ -160,14 +257,31 @@ export function App() {
           {app && app.path.value.length > 0 && (
             <div class="breadcrumb">
               <span>Editing</span>
-              {app.pathNames.value.map((name, i) => <span key={i} class="crumb">› {name}</span>)}
-              <button class="chip" onClick={() => app.exitGroup()}>Done</button>
+              {app.pathNames.value.map((name, i) => (
+                <span key={i} class="crumb">
+                  › {name}
+                </span>
+              ))}
+              <button class="chip" onClick={() => app.exitGroup()}>
+                Done
+              </button>
             </div>
           )}
-          {app?.marquee.value && (() => {
-            const m = app.marquee.value;
-            return <div class="marquee" style={{ left: Math.min(m.x0, m.x1), top: Math.min(m.y0, m.y1), width: Math.abs(m.x1 - m.x0), height: Math.abs(m.y1 - m.y0) }} />;
-          })()}
+          {app?.marquee.value &&
+            (() => {
+              const m = app.marquee.value;
+              return (
+                <div
+                  class="marquee"
+                  style={{
+                    left: Math.min(m.x0, m.x1),
+                    top: Math.min(m.y0, m.y1),
+                    width: Math.abs(m.x1 - m.x0),
+                    height: Math.abs(m.y1 - m.y0),
+                  }}
+                />
+              );
+            })()}
           {app && <ContextBar app={app} />}
           {app && <Properties app={app} />}
         </main>

@@ -8,7 +8,16 @@ import type { Vec3 } from './geom/vec';
 import { History } from './model/history';
 import { emptyDoc, type Doc, type Obj, type ShapeKind, type ShapeObj } from './model/types';
 import {
-  alignObjs, duplicateObjs, editLevel, groupObjs, levelMatrix, levelObjects, mapIds, paint, ungroupObjs, type AlignAt,
+  alignObjs,
+  duplicateObjs,
+  editLevel,
+  groupObjs,
+  levelMatrix,
+  levelObjects,
+  mapIds,
+  paint,
+  ungroupObjs,
+  type AlignAt,
 } from './model/doc';
 import { boxOf, clean, floorBelowRay, mirrorObj, rotateWorld, worldBox, type Axis } from './geom/transform';
 import { InputRouter } from './input/router';
@@ -58,7 +67,7 @@ export class App {
   /** The selected object when exactly one is selected. */
   readonly selectedObj = computed<Obj | null>(() => {
     const ids = this.selection.value;
-    return ids.length === 1 ? this.levelObjs.value.find((o) => o.id === ids[0]) ?? null : null;
+    return ids.length === 1 ? (this.levelObjs.value.find((o) => o.id === ids[0]) ?? null) : null;
   });
   /** The selected shape when exactly one shape is selected. */
   readonly selectedShape = computed<ShapeObj | null>(() => {
@@ -129,7 +138,10 @@ export class App {
     let first = true;
     effect(() => {
       const d = this.doc.value;
-      if (first) { first = false; return; }
+      if (first) {
+        first = false;
+        return;
+      }
       if (!this.gestureBase) this.autosave.schedule(d);
     });
     new HandlesOverlay(this);
@@ -342,7 +354,8 @@ export class App {
     const cur = this.snapOff.value;
     if (cur.has(reason) === off) return;
     const next = new Set(cur);
-    if (off) next.add(reason); else next.delete(reason);
+    if (off) next.add(reason);
+    else next.delete(reason);
     this.snapOff.value = next;
   }
 
@@ -350,7 +363,8 @@ export class App {
   nudge(dx: number, dy: number, dz: number, big = false): void {
     const step = (this.doc.value.settings.grid || 1) * (big ? 10 : 1);
     this.editSelection((o) => ({
-      ...o, pos: [clean(o.pos[0] + dx * step), clean(o.pos[1] + dy * step), clean(o.pos[2] + dz * step)],
+      ...o,
+      pos: [clean(o.pos[0] + dx * step), clean(o.pos[1] + dy * step), clean(o.pos[2] + dz * step)],
     }));
   }
 
@@ -368,11 +382,13 @@ export class App {
   selectInRect(x0: number, y0: number, x1: number, y1: number, add: boolean): void {
     const [l, r] = [Math.min(x0, x1), Math.max(x0, x1)];
     const [t, b] = [Math.min(y0, y1), Math.max(y0, y1)];
-    const hits = this.levelObjs.value.filter((o) => {
-      if (o.hidden || (o.mode === 'hole' && !this.doc.value.settings.showHoles)) return false;
-      const px = this.project(worldBox(o).getCenter(new THREE.Vector3()));
-      return !!px && px[0] >= l && px[0] <= r && px[1] >= t && px[1] <= b;
-    }).map((o) => o.id);
+    const hits = this.levelObjs.value
+      .filter((o) => {
+        if (o.hidden || (o.mode === 'hole' && !this.doc.value.settings.showHoles)) return false;
+        const px = this.project(worldBox(o).getCenter(new THREE.Vector3()));
+        return !!px && px[0] >= l && px[0] <= r && px[1] >= t && px[1] <= b;
+      })
+      .map((o) => o.id);
     this.select(add ? [...new Set([...this.selection.value, ...hits])] : hits);
   }
 
@@ -510,7 +526,10 @@ export class App {
    * The surface under a pixel: the first face of an object (ignoring
    * `exclude`), or else the floor.
    */
-  surfaceAt(px: [number, number], exclude?: ReadonlySet<string>): { point: THREE.Vector3; normal: THREE.Vector3; id: string | null } | null {
+  surfaceAt(
+    px: [number, number],
+    exclude?: ReadonlySet<string>,
+  ): { point: THREE.Vector3; normal: THREE.Vector3; id: string | null } | null {
     if (this.scene) {
       const objs = this.scene.pickables().filter((m) => !exclude?.has(m.userData.id));
       const hit = this.vp.raycast(px, objs)[0];
@@ -564,7 +583,9 @@ export class App {
   toast(msg: string, ms = 2500): void {
     this.hint.value = msg;
     clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => { if (this.hint.value === msg) this.hint.value = ''; }, ms);
+    this.toastTimer = window.setTimeout(() => {
+      if (this.hint.value === msg) this.hint.value = '';
+    }, ms);
   }
 
   /** Start over with an empty scene (undoable). */
@@ -589,7 +610,9 @@ export class App {
     let parsed: ReturnType<typeof parseDoc> = null;
     try {
       parsed = parseDoc(JSON.parse(await f.text()));
-    } catch { /* not JSON */ }
+    } catch {
+      /* not JSON */
+    }
     if (!parsed) {
       this.toast('That is not a SimpleCad file');
       return;
@@ -597,7 +620,11 @@ export class App {
     const d = parsed.doc;
     // A tool in progress still holds the old document: stop it first.
     this.stopInteraction();
-    if (parsed.skipped) this.toast(`${parsed.skipped} object${parsed.skipped > 1 ? 's' : ''} could not be read and ${parsed.skipped > 1 ? 'were' : 'was'} left out`, 5000);
+    if (parsed.skipped)
+      this.toast(
+        `${parsed.skipped} object${parsed.skipped > 1 ? 's' : ''} could not be read and ${parsed.skipped > 1 ? 'were' : 'was'} left out`,
+        5000,
+      );
     batch(() => {
       this.path.value = [];
       this.selection.value = [];

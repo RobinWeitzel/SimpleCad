@@ -8,7 +8,11 @@ import type { Doc, Obj } from '../model/types';
 const CREASE = (30 * Math.PI) / 180;
 const DEG = Math.PI / 180;
 
-interface Geo { mesh: THREE.BufferGeometry; edges: THREE.BufferGeometry; users: number }
+interface Geo {
+  mesh: THREE.BufferGeometry;
+  edges: THREE.BufferGeometry;
+  users: number;
+}
 
 interface Node {
   obj: Obj;
@@ -123,12 +127,20 @@ export class SceneView {
   private material(o: Obj): THREE.MeshStandardMaterial {
     if (o.mode === 'hole') {
       return new THREE.MeshStandardMaterial({
-        color: 0x9ca3af, transparent: true, opacity: 0.28, depthWrite: false, roughness: 0.9,
+        color: 0x9ca3af,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+        roughness: 0.9,
       });
     }
     return new THREE.MeshStandardMaterial({
-      vertexColors: true, roughness: 0.65, metalness: 0.05,
-      polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+      vertexColors: true,
+      roughness: 0.65,
+      metalness: 0.05,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
     });
   }
 
