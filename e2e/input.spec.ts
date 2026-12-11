@@ -1,5 +1,6 @@
 // Handles, keypad, keyboard, measure tool and palm rejection.
 import { expect, test, type Page } from '@playwright/test';
+import type { Obj } from '../src/model/types';
 import { box, objects, open, screenOf, setObjects, view } from './helpers';
 
 test.beforeEach(async ({ page }) => {
@@ -115,4 +116,46 @@ test.describe('palm rejection', () => {
     await page.waitForTimeout(300);
     expect(near(await camera(page), p0)).toBe(true);
   });
+});
+
+test('dragging a hole across a plate cuts it where it is let go', async ({ page }) => {
+  const plate: Obj = {
+    id: 'plate',
+    kind: 'box',
+    params: { w: 120, d: 60, h: 10, r: 6 },
+    pos: [0, 0, 0],
+    rot: [0, 0, 0],
+    mode: 'solid',
+    color: '#4f86f7',
+  };
+  const hole: Obj = {
+    id: 'hole',
+    kind: 'cylinder',
+    params: { dia: 12, h: 30 },
+    pos: [-30, 0, -5],
+    rot: [0, 0, 0],
+    mode: 'hole',
+    color: '#9ca3af',
+  };
+  await setObjects(page, [plate, hole]);
+  await view(page, 'top');
+  await page.evaluate(() => window.simplecad.select(['hole']));
+  const [x, y] = await screenOf(page, [-30, 0, 10]);
+  const [x2] = await screenOf(page, [30, 0, 10]);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 20; i++) await page.mouse.move(x + ((x2 - x) * i) / 20, y);
+  await page.mouse.up();
+  const r = await page.evaluate(() => {
+    const a = window.simplecad;
+    const scene = a.scene as unknown as {
+      recutPending: boolean;
+      nodes: Map<string, { key: string }>;
+      cache: { key(o: unknown, c: unknown[]): string };
+    };
+    const [p, h] = a.doc.value.objects;
+    return { pending: scene.recutPending, upToDate: scene.nodes.get('plate')!.key === scene.cache.key(p, [h]), x: h.pos[0], z: h.pos[2] };
+  });
+  expect(r.x).toBeGreaterThan(20);
+  expect(r).toMatchObject({ pending: false, upToDate: true, z: -5 }); // a hole keeps its height
 });

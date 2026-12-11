@@ -6,6 +6,11 @@ import { levelMatrix, levelObjects } from '../model/doc';
 import type { Doc, Obj } from '../model/types';
 
 const CREASE = (30 * Math.PI) / 180;
+/**
+ * While a drag is in progress, holes are re-cut at most this often: a cut
+ * can take tens of milliseconds, too slow for every frame on a tablet.
+ */
+export const LIVE_CUT_MS = 100;
 const DEG = Math.PI / 180;
 
 interface Geo {
@@ -55,7 +60,22 @@ export class SceneView {
     this.root.add(this.context, this.level);
   }
 
-  sync(doc: Doc, path: string[]): void {
+  /** Latest sync arguments, for the deferred re-cut. */
+  private last: { doc: Doc; path: string[] } | null = null;
+  private recutTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /**
+   * Bring the view up to date. With `live` (during a drag), objects whose
+   * holes moved keep showing their previous cut, and the cut is redone at
+   * most every LIVE_CUT_MS, and right away by the next non-live sync.
+   */
+  sync(doc: Doc, path: string[], live = false): void {
+    this.last = { doc, path };
+    if (!live && this.recutTimer !== null) {
+      clearTimeout(this.recutTimer);
+      this.recutTimer = null;
+    }
+    let deferred = false;
     const objs = levelObjects(doc, path) ?? [];
     this.level.matrix.copy(levelMatrix(doc, path));
     this.level.matrixWorldNeedsUpdate = true;
@@ -64,6 +84,15 @@ export class SceneView {
     const holes = objs.filter((o) => o.mode === 'hole' && !o.hidden);
     for (const o of objs) {
       const cutters = o.mode === 'solid' ? safe(() => overlapping(o, holes), []) : [];
+      const shown = this.nodes.get(o.id);
+      if (live && shown && cutters.length && shown.obj.mode === o.mode && !safe(() => this.cache.has(this.cache.key(o, cutters)), true)) {
+        // Keep the old cut (moving with the object) until the re-cut.
+        seen.add(o.id);
+        shown.obj = o;
+        this.applyTransform(shown, o);
+        deferred = true;
+        continue;
+      }
       const built = safe(() => this.cache.get(this.kernel, o, cutters), null, o);
       if (!built) continue; // not drawn (and its old node removed below)
       seen.add(o.id);
@@ -82,6 +111,17 @@ export class SceneView {
     }
     this.syncContext(doc, path);
     this.restyle();
+    if (deferred && this.recutTimer === null) {
+      this.recutTimer = setTimeout(() => {
+        this.recutTimer = null;
+        if (this.last) this.sync(this.last.doc, this.last.path, false);
+      }, LIVE_CUT_MS);
+    }
+  }
+
+  /** Whether a re-cut is waiting (for tests). */
+  get recutPending(): boolean {
+    return this.recutTimer !== null;
   }
 
   /** Show holes as ghosts even when not selected or hovered. */

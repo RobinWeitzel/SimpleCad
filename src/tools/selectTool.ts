@@ -19,6 +19,8 @@ const GRAZING = 0.25;
 
 interface Move {
   ids: string[];
+  /** Only holes are moved: they keep their height instead of resting on what is below. */
+  keepHeight: boolean;
   exclude: Set<string>;
   base: Doc;
   lead: Obj;
@@ -97,7 +99,10 @@ export class SelectTool implements Tool {
       if (!plane) return null;
       via = { kind: 'plane', plane, grab: hitPoint.clone() };
     }
-    return { ids, exclude, base: this.app.doc.value, lead, bottom: wb.min.z, lift: Math.max(0, wb.min.z - below), via };
+    // Holes usually reach into what they cut: setting them down on top
+    // would stop the cut, so they slide at their height.
+    const keepHeight = this.app.levelObjs.value.filter((o) => exclude.has(o.id)).every((o) => o.mode === 'hole');
+    return { ids, exclude, base: this.app.doc.value, lead, bottom: wb.min.z, lift: Math.max(0, wb.min.z - below), via, keepHeight };
   }
 
   move(e: PenEvent): void {
@@ -124,7 +129,7 @@ export class SelectTool implements Tool {
       if (!s) return; // over a wall: stay put until a top face or the floor
       dx = snap(s.x - m.via.offset[0], grid) - lead.pos[0];
       dy = snap(s.y - m.via.offset[1], grid) - lead.pos[1];
-      dz = s.z + m.lift - m.bottom;
+      dz = m.keepHeight ? 0 : s.z + m.lift - m.bottom;
     } else {
       // Slide sideways with the pointer; rest on the highest top below.
       const q = this.app.ray(e.px).intersectPlane(m.via.plane, new THREE.Vector3());
@@ -134,7 +139,7 @@ export class SelectTool implements Tool {
       const c = worldBox(lead).getCenter(new THREE.Vector3());
       c.x += dx;
       c.y += dy;
-      dz = this.app.supportBelow(c, m.exclude, true) + m.lift - m.bottom;
+      dz = m.keepHeight ? 0 : this.app.supportBelow(c, m.exclude, true) + m.lift - m.bottom;
     }
     const ids = m.ids;
     this.app.preview(

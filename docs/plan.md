@@ -336,9 +336,16 @@ Each milestone ends with something usable on the live site.
   keep it short on a portrait tablet.
 - The measure tool snaps on screen to vertices and to each object's base,
   middle and top centre; on the floor it snaps to the grid.
-- Booleans run on the main thread; dragging a hole over a plate costs about
-  8 ms per frame on a desktop. Move evaluation to a Web Worker if tablets
-  stutter.
+- Booleans run on the main thread. While dragging, an object whose cut
+  changed keeps its previous cut and is re-cut at most every 100 ms
+  (`LIVE_CUT_MS`), and at once on release: six holes over a rounded plate
+  went from ~33 ms to ~0.1 ms per drag step (desktop). A Web Worker is
+  still the next step if the 100 ms re-cuts stutter on tablets. The mesh
+  cache is bounded by size (64 MB) as well as count.
+- Dragging only holes keeps their height (they usually reach into what
+  they cut); solids still rest on whatever is below.
+- Handles that point (nearly) at the camera are hidden — e.g. height and
+  lift in the top view, where they covered the object's middle.
 - In front/side views (looking within ~15° of level, or when nothing is
   behind the object), dragging slides the object sideways in a plane facing
   the camera and rests it on the highest top below; placing on empty space

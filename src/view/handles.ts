@@ -24,6 +24,8 @@ const ROT_SNAP = 15;
 const LIFT_OFFSET_PX = 56;
 const ROT_OFFSET_PX = 34;
 const LABEL_PUSH_PX = 22;
+/** Handles whose direction is within ~14° of the line of sight are hidden. */
+const END_ON = 0.97;
 
 type HandleKind = 'size' | 'lift' | 'spin';
 
@@ -181,6 +183,13 @@ export class HandlesOverlay {
     };
     /** Does the face through p with outward direction dir face the camera? */
     const facing = (p: THREE.Vector3) => p.clone().sub(center).dot(cam.clone().sub(p)) > 0;
+    /**
+     * Does a direction point (almost) at the camera? A handle dragged along
+     * it can't move, and it would sit over the object's middle, where a
+     * press should grab the object itself (e.g. height in the top view).
+     */
+    const viewDir = cam.clone().sub(center).normalize();
+    const endOn = (dir: THREE.Vector3) => Math.abs(dir.clone().normalize().dot(viewDir)) > END_ON;
 
     const sizeAt: Record<string, THREE.Vector3> = {
       'x+': w(b.max.x, 0, midZ),
@@ -191,14 +200,15 @@ export class HandlesOverlay {
     };
     const shape = o.kind === 'group' ? null : o;
     for (const [id, p] of Object.entries(sizeAt)) {
-      const show = !!shape && (facing(p) || this.drag?.def.id === id);
+      const show = !!shape && ((facing(p) && !endOn(p.clone().sub(center))) || this.drag?.def.id === id);
       place(this.els.get(id)!, show ? project(p) : null);
     }
 
     // Lift arrow: a fixed screen distance above the top of the world box.
     const wb = worldBox(o);
     const top = new THREE.Vector3(center.x, center.y, wb.max.z);
-    place(this.els.get('lift')!, project(top.clone().setZ(top.z + vp.pixelSize(app.toWorld(top)) * LIFT_OFFSET_PX)));
+    const lift = !endOn(new THREE.Vector3(0, 0, 1)) || this.drag?.def.id === 'lift';
+    place(this.els.get('lift')!, lift ? project(top.clone().setZ(top.z + vp.pixelSize(app.toWorld(top)) * LIFT_OFFSET_PX)) : null);
 
     // Bottom corners and vertical edges on screen, to keep things apart.
     const corners = [

@@ -107,6 +107,8 @@ export class App {
   tool: Tool;
   private history = new History<Doc>();
   private gestureBase: Doc | null = null;
+  /** A drag (or placement) is in progress: the view may defer slow re-cuts. */
+  private gesturing = signal(false);
   private autosave = new Autosave();
   private selectTool: SelectTool;
 
@@ -141,7 +143,7 @@ export class App {
     this.scene = new SceneView(kernel);
     this.vp.scene.add(this.scene.root);
     effect(() => this.scene!.setShowHoles(this.settings.value.showHoles));
-    effect(() => this.scene!.sync(this.doc.value, this.path.value));
+    effect(() => this.scene!.sync(this.doc.value, this.path.value, this.gesturing.value));
     let firstSettings = !prefs; // save adopted settings right away
     effect(() => {
       const s = this.settings.value;
@@ -176,6 +178,7 @@ export class App {
   /** Start a multi-step change (a drag) that becomes one undo step. */
   beginGesture(): void {
     this.gestureBase = this.doc.value;
+    this.gesturing.value = true;
   }
 
   /** Show an in-progress state of the current gesture. */
@@ -186,16 +189,22 @@ export class App {
   endGesture(): void {
     const base = this.gestureBase;
     this.gestureBase = null;
-    if (base && base !== this.doc.value) {
-      this.history.push(base);
-      this.historyVersion.value++;
-      this.autosave.schedule(this.doc.value);
-    }
+    batch(() => {
+      this.gesturing.value = false;
+      if (base && base !== this.doc.value) {
+        this.history.push(base);
+        this.historyVersion.value++;
+        this.autosave.schedule(this.doc.value);
+      }
+    });
   }
 
   cancelGesture(): void {
-    if (this.gestureBase) this.doc.value = this.gestureBase;
-    this.gestureBase = null;
+    batch(() => {
+      if (this.gestureBase) this.doc.value = this.gestureBase;
+      this.gestureBase = null;
+      this.gesturing.value = false;
+    });
   }
 
   undo(): void {

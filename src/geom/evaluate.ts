@@ -226,21 +226,56 @@ export function volumeOf(k: Kernel, o: Obj, cutters: Obj[] = []): number {
 /** Small LRU cache of evaluated meshes keyed by content. */
 export class MeshCache {
   private map = new Map<string, ColoredMesh>();
-  constructor(private limit = 300) {}
+  private total = 0;
+
+  /** At most `limit` meshes and `maxBytes` of mesh data (least recently used go first). */
+  constructor(
+    private limit = 300,
+    private maxBytes = 64 * 1024 * 1024,
+  ) {}
+
+  /** Cache key of an object as cut by the given sibling holes. */
+  key(o: Obj, cutters: Obj[]): string {
+    return (
+      geometryKey({ ...o, pos: [0, 0, 0], rot: [0, 0, 0] }) + (cutters.length ? `-${cutters.map((h) => cutterKey(o, h)).join(';')}` : '')
+    );
+  }
+
+  has(key: string): boolean {
+    return this.map.has(key);
+  }
+
+  /** Bytes of mesh data held. */
+  get bytes(): number {
+    return this.total;
+  }
+
+  get size(): number {
+    return this.map.size;
+  }
 
   get(k: Kernel, o: Obj, cutters: Obj[]): { key: string; mesh: ColoredMesh } {
-    const key =
-      geometryKey({ ...o, pos: [0, 0, 0], rot: [0, 0, 0] }) + (cutters.length ? `-${cutters.map((h) => cutterKey(o, h)).join(';')}` : '');
+    const key = this.key(o, cutters);
     let mesh = this.map.get(key);
     if (mesh) {
       this.map.delete(key);
     } else {
       mesh = evaluate(k, { ...o }, cutters);
+      this.total += meshBytes(mesh);
     }
     this.map.set(key, mesh);
-    if (this.map.size > this.limit) this.map.delete(this.map.keys().next().value!);
+    // Evict the oldest, but never the mesh just asked for.
+    while (this.map.size > 1 && (this.map.size > this.limit || this.total > this.maxBytes)) {
+      const oldest = this.map.keys().next().value!;
+      this.total -= meshBytes(this.map.get(oldest)!);
+      this.map.delete(oldest);
+    }
     return { key, mesh };
   }
+}
+
+function meshBytes(m: ColoredMesh): number {
+  return m.positions.byteLength + m.indices.byteLength + m.triColor.byteLength;
 }
 
 /**
