@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
   await open(page);
 });
 
-test('undo keeps the snap setting', async ({ page }) => {
+test('settings are not undone and not saved in files', async ({ page }) => {
   await setObjects(page, [box('b1')]);
   const r = await page.evaluate(() => {
     const a = window.simplecad;
@@ -14,9 +14,38 @@ test('undo keeps the snap setting', async ({ page }) => {
     a.nudge(1, 0, 0);
     a.setGrid(10); // changed after the step that is undone
     a.undo();
-    return { grid: a.doc.value.settings.grid, x: a.doc.value.objects[0].pos[0] };
+    return { grid: a.settings.value.grid, x: a.doc.value.objects[0].pos[0], inDoc: 'settings' in a.doc.value };
   });
-  expect(r).toEqual({ grid: 10, x: 0 });
+  expect(r).toEqual({ grid: 10, x: 0, inDoc: false });
+});
+
+test('settings survive a reload; older autosaves hand theirs over once', async ({ page }) => {
+  // An autosave from before settings moved out of the document.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('keyval-store');
+        req.onsuccess = () => {
+          const tx = req.result.transaction('keyval', 'readwrite');
+          const store = tx.objectStore('keyval');
+          store.delete('simplecad.settings');
+          store.put({ format: 'simplecad', version: 1, objects: [], settings: { grid: 10, showHoles: false } }, 'simplecad.doc');
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        };
+        req.onerror = () => reject(req.error);
+      }),
+  );
+  await page.reload();
+  await ready(page);
+  expect(await page.evaluate(() => window.simplecad.settings.value)).toEqual({ grid: 10, showHoles: false });
+  await expect(page.locator('button[title="Snap 10 mm"]')).toBeVisible();
+  // Now stored on their own: changing them sticks across a reload.
+  await page.evaluate(() => window.simplecad.setGrid(1));
+  await page.waitForTimeout(300);
+  await page.reload();
+  await ready(page);
+  expect(await page.evaluate(() => window.simplecad.settings.value)).toEqual({ grid: 1, showHoles: false });
 });
 
 test('"Select more" switches off when the selection empties', async ({ page }) => {

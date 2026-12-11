@@ -1,20 +1,36 @@
 import { get, set } from 'idb-keyval';
-import type { Doc } from '../model/types';
-import { sanitizeDoc, type ParseResult } from '../model/validate';
+import type { Doc, Settings } from '../model/types';
+import { sanitizeDoc, sanitizeSettings, type ParseResult } from '../model/validate';
 
 const KEY = 'simplecad.doc';
+const SETTINGS_KEY = 'simplecad.settings';
 
 /** Parse and repair a stored/opened document; null if it isn't one. */
 export function parseDoc(data: unknown): ParseResult | null {
   return sanitizeDoc(data);
 }
 
-export async function loadAutosave(): Promise<Doc | null> {
+/** The autosaved document (and settings it carried, from older versions). */
+export async function loadAutosave(): Promise<ParseResult | null> {
   try {
-    return parseDoc(await get(KEY))?.doc ?? null;
+    return parseDoc(await get(KEY));
   } catch {
     return null;
   }
+}
+
+/** Stored settings, or null if none were ever saved. */
+export async function loadSettings(): Promise<Settings | null> {
+  try {
+    const s = await get(SETTINGS_KEY);
+    return s === undefined ? null : sanitizeSettings(s);
+  } catch {
+    return null;
+  }
+}
+
+export function saveSettings(s: Settings): void {
+  set(SETTINGS_KEY, s).catch((err) => console.warn('saving settings failed', err));
 }
 
 /** Debounced autosave to IndexedDB. */

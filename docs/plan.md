@@ -174,8 +174,8 @@ type Vec3 = [number, number, number];
 interface Doc {
   format: 'simplecad'; version: 1; units: 'mm';
   objects: Obj[];          // top level, in order
-  settings: { grid: number; snap: boolean; showHoles: boolean };
 }
+// Preferences (snap step, show holes) are stored separately, not in the doc.
 
 type Obj = ShapeObj | GroupObj;
 
@@ -346,8 +346,10 @@ Each milestone ends with something usable on the live site.
 - Opened and autosaved documents are checked and repaired on load
   (`model/validate.ts`); unreadable objects are left out with a message, and
   an object that still fails to build is skipped, never the whole scene.
-- Snap step and "show holes" are not undo steps: undo keeps the current
-  settings.
+- Snap step and "show holes" are preferences, not part of the document:
+  stored on their own in the browser, not saved in files, not undone.
+  Documents from before still open; an old autosave's settings are
+  adopted once.
 - The lift handle's readout and keypad give the height of the object's
   bottom (what "on the floor" means), not of its base centre.
 - Resizing a cone by its width scales both diameters; a ring's height is

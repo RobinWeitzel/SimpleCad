@@ -6,7 +6,7 @@ import { HandlesOverlay } from './view/handles';
 import { loadKernel, type Kernel } from './geom/kernel';
 import type { Vec3 } from './geom/vec';
 import { History } from './model/history';
-import { emptyDoc, type Doc, type Obj, type ShapeKind, type ShapeObj } from './model/types';
+import { DEFAULT_SETTINGS, emptyDoc, type Doc, type Obj, type Settings, type ShapeKind, type ShapeObj } from './model/types';
 import {
   alignObjs,
   duplicateObjs,
@@ -25,7 +25,7 @@ import { SelectTool } from './tools/selectTool';
 import { PlaceTool } from './tools/placeTool';
 import { MeasureTool } from './tools/measureTool';
 import type { Tool } from './tools/tool';
-import { Autosave, loadAutosave, parseDoc } from './io/storage';
+import { Autosave, loadAutosave, loadSettings, parseDoc, saveSettings } from './io/storage';
 import { download, fileStem, pickFile } from './io/files';
 import { levelMeshes } from './geom/evaluate';
 import { to3MF, toSTL } from './io/meshFiles';
@@ -50,6 +50,8 @@ const MAX_FLOOR_DIST = 3000;
 /** Application controller: owns the document, history, tools and view. */
 export class App {
   readonly doc = signal<Doc>(emptyDoc());
+  /** Snap step and hole visibility: preferences, not part of the document or of undo. */
+  readonly settings = signal<Settings>({ ...DEFAULT_SETTINGS });
   readonly selection = signal<string[]>([]);
   readonly status = signal<'loading' | 'ready' | 'error'>('loading');
   readonly hint = signal<string>('');
@@ -131,11 +133,21 @@ export class App {
       return;
     }
     this.kernel = kernel;
-    const saved = await loadAutosave();
-    if (saved) this.doc.value = saved;
+    const [saved, prefs] = await Promise.all([loadAutosave(), loadSettings()]);
+    if (saved) this.doc.value = saved.doc;
+    // Older versions kept settings in the document: adopt those once.
+    const initial = prefs ?? saved?.settings;
+    if (initial) this.settings.value = initial;
     this.scene = new SceneView(kernel);
     this.vp.scene.add(this.scene.root);
+    effect(() => this.scene!.setShowHoles(this.settings.value.showHoles));
     effect(() => this.scene!.sync(this.doc.value, this.path.value));
+    let firstSettings = !prefs; // save adopted settings right away
+    effect(() => {
+      const s = this.settings.value;
+      if (!firstSettings) saveSettings(s);
+      firstSettings = false;
+    });
     effect(() => this.scene!.setSelection(this.selection.value));
     let first = true;
     effect(() => {
@@ -148,7 +160,7 @@ export class App {
     });
     new HandlesOverlay(this);
     this.status.value = 'ready';
-    if (saved?.objects.length) this.fitAll(false);
+    if (saved?.doc.objects.length) this.fitAll(false);
   }
 
   // ── Document changes ─────────────────────────────────────
@@ -200,9 +212,7 @@ export class App {
     if (next) this.restore(next);
   }
 
-  private restore(snapshot: Doc) {
-    // Settings (snap step, show holes) are not undo steps: keep the current ones.
-    const d: Doc = { ...snapshot, settings: this.doc.value.settings };
+  private restore(d: Doc) {
     batch(() => {
       this.doc.value = d;
       // Leave groups that no longer exist.
@@ -255,7 +265,7 @@ export class App {
     if (!this.selection.value.length) return;
     // Place the copy beside the original, one grid step apart.
     const width = boxOf(this.selected).getSize(new THREE.Vector3()).x || 20;
-    const grid = this.doc.value.settings.grid || 1;
+    const grid = this.settings.value.grid || 1;
     const step = Math.ceil((width + grid) / grid) * grid;
     let ids: string[] = [];
     this.commitLevel((objs) => {
@@ -348,7 +358,7 @@ export class App {
 
   /** The snap step to use now: 0 while snapping is suspended. */
   grid(): number {
-    return this.snapOff.value.size ? 0 : this.doc.value.settings.grid;
+    return this.snapOff.value.size ? 0 : this.settings.value.grid;
   }
 
   /** Suspend snapping for a reason (or resume it). */
@@ -363,7 +373,7 @@ export class App {
 
   /** Move the selection by a step (grid, or 1 mm with snapping off). */
   nudge(dx: number, dy: number, dz: number, big = false): void {
-    const step = (this.doc.value.settings.grid || 1) * (big ? 10 : 1);
+    const step = (this.settings.value.grid || 1) * (big ? 10 : 1);
     this.editSelection((o) => ({
       ...o,
       pos: [clean(o.pos[0] + dx * step), clean(o.pos[1] + dy * step), clean(o.pos[2] + dz * step)],
@@ -386,7 +396,7 @@ export class App {
     const [t, b] = [Math.min(y0, y1), Math.max(y0, y1)];
     const hits = this.levelObjs.value
       .filter((o) => {
-        if (o.hidden || (o.mode === 'hole' && !this.doc.value.settings.showHoles)) return false;
+        if (o.hidden || (o.mode === 'hole' && !this.settings.value.showHoles)) return false;
         const px = this.project(worldBox(o).getCenter(new THREE.Vector3()));
         return !!px && px[0] >= l && px[0] <= r && px[1] >= t && px[1] <= b;
       })
@@ -396,13 +406,11 @@ export class App {
 
   /** Grid snap step in mm; 0 turns snapping off. Not an undo step. */
   setGrid(step: number): void {
-    const d = this.doc.value;
-    this.doc.value = { ...d, settings: { ...d.settings, grid: step } };
+    this.settings.value = { ...this.settings.value, grid: step };
   }
 
   setShowHoles(show: boolean): void {
-    const d = this.doc.value;
-    this.doc.value = { ...d, settings: { ...d.settings, showHoles: show } };
+    this.settings.value = { ...this.settings.value, showHoles: show };
   }
 
   openKeypad(req: KeypadRequest): void {
@@ -596,7 +604,7 @@ export class App {
     batch(() => {
       this.path.value = [];
       this.selection.value = [];
-      this.commit({ ...emptyDoc(), settings: this.doc.value.settings });
+      this.commit(emptyDoc());
     });
     this.fitAll();
   }

@@ -29,6 +29,10 @@ export interface GroupObj extends ObjBase {
 
 export type Obj = ShapeObj | GroupObj;
 
+/**
+ * The user's preferences. Not part of the document: not saved in files and
+ * not undone. (Documents before this change carried them as `settings`.)
+ */
 export interface Settings {
   /** Grid snap step in mm (0 = off). */
   grid: number;
@@ -40,11 +44,10 @@ export interface Doc {
   version: 1;
   units: 'mm';
   objects: Obj[];
-  settings: Settings;
 }
 
 export const DEFAULT_SETTINGS: Settings = { grid: 5, showHoles: true };
 
 export function emptyDoc(): Doc {
-  return { format: 'simplecad', version: 1, units: 'mm', objects: [], settings: { ...DEFAULT_SETTINGS } };
+  return { format: 'simplecad', version: 1, units: 'mm', objects: [] };
 }

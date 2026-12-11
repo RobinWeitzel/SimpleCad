@@ -12,6 +12,8 @@ export interface ParseResult {
   doc: Doc;
   /** Objects that could not be read and were left out. */
   skipped: number;
+  /** Settings stored in the document by older versions, if any. */
+  settings?: Settings;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -22,7 +24,8 @@ function vec3(v: unknown): Vec3 {
   return [n(0), n(1), n(2)];
 }
 
-function settings(v: unknown): Settings {
+/** Settings from untrusted data, with defaults for anything missing or invalid. */
+export function sanitizeSettings(v: unknown): Settings {
   const s = isRecord(v) ? v : {};
   return {
     grid: typeof s.grid === 'number' && Number.isFinite(s.grid) && s.grid >= 0 ? s.grid : DEFAULT_SETTINGS.grid,
@@ -78,5 +81,9 @@ export function sanitizeDoc(data: unknown): ParseResult | null {
   const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(obj).filter((o): o is Obj => o !== null) : []);
 
   const objects = list(data.objects);
-  return { doc: { ...emptyDoc(), objects, settings: settings(data.settings) }, skipped };
+  return {
+    doc: { ...emptyDoc(), objects },
+    skipped,
+    ...(isRecord(data.settings) ? { settings: sanitizeSettings(data.settings) } : {}),
+  };
 }

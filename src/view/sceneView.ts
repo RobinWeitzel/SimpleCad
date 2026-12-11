@@ -59,7 +59,6 @@ export class SceneView {
     const objs = levelObjects(doc, path) ?? [];
     this.level.matrix.copy(levelMatrix(doc, path));
     this.level.matrixWorldNeedsUpdate = true;
-    this.showHoles = doc.settings.showHoles;
 
     const seen = new Set<string>();
     const holes = objs.filter((o) => o.mode === 'hole' && !o.hidden);
@@ -82,6 +81,13 @@ export class SceneView {
       }
     }
     this.syncContext(doc, path);
+    this.restyle();
+  }
+
+  /** Show holes as ghosts even when not selected or hovered. */
+  setShowHoles(show: boolean): void {
+    if (show === this.showHoles) return;
+    this.showHoles = show;
     this.restyle();
   }
 

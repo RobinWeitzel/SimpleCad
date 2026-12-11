@@ -79,7 +79,7 @@ function OrthoButton({ app }: { app: Controller }) {
 }
 
 function SnapButton({ app }: { app: Controller }) {
-  const g = app.doc.value.settings.grid;
+  const g = app.settings.value.grid;
   const held = app.snapOff.value.size > 0;
   const next = SNAP_STEPS[(SNAP_STEPS.indexOf(g) + 1) % SNAP_STEPS.length] ?? 5;
   return (
@@ -220,11 +220,11 @@ export function App() {
               </Button>
               <SnapButton app={app} />
               <Button
-                label={app.doc.value.settings.showHoles ? 'Holes shown' : 'Holes hidden'}
-                active={app.doc.value.settings.showHoles}
-                onClick={() => app.setShowHoles(!app.doc.value.settings.showHoles)}
+                label={app.settings.value.showHoles ? 'Holes shown' : 'Holes hidden'}
+                active={app.settings.value.showHoles}
+                onClick={() => app.setShowHoles(!app.settings.value.showHoles)}
               >
-                {app.doc.value.settings.showHoles ? <Eye size={20} /> : <EyeOff size={20} />}
+                {app.settings.value.showHoles ? <Eye size={20} /> : <EyeOff size={20} />}
               </Button>
             </div>
             <nav class="group views" aria-label="Views">

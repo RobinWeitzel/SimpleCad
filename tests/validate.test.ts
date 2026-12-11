@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeDoc } from '../src/model/validate';
+import { sanitizeDoc, sanitizeSettings } from '../src/model/validate';
 import { parseDoc } from '../src/io/storage';
 import { loadKernel } from '../src/geom/kernel';
 import { evaluate } from '../src/geom/evaluate';
@@ -58,9 +58,13 @@ describe('sanitizeDoc', () => {
     expect(g.children[1].mode).toBe('hole');
   });
 
-  it('cleans settings', () => {
-    expect(sanitizeDoc(doc([], { grid: -1, showHoles: 'no' }))!.doc.settings).toEqual({ grid: 5, showHoles: true });
-    expect(sanitizeDoc(doc([], { grid: 10, showHoles: false }))!.doc.settings).toEqual({ grid: 10, showHoles: false });
+  it('keeps settings from older documents apart, cleaned', () => {
+    const old = sanitizeDoc(doc([], { grid: -1, showHoles: 'no' }))!;
+    expect(old.settings).toEqual({ grid: 5, showHoles: true });
+    expect(old.doc).not.toHaveProperty('settings');
+    expect(sanitizeDoc(doc([], { grid: 10, showHoles: false }))!.settings).toEqual({ grid: 10, showHoles: false });
+    expect(sanitizeDoc(doc([]))!.settings).toBeUndefined();
+    expect(sanitizeSettings('junk')).toEqual({ grid: 5, showHoles: true });
   });
 
   it('a repaired document can always be built', async () => {
