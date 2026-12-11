@@ -275,7 +275,8 @@ curves, work-plane tool, regions, DXF.
 - `main` = deployed; feature branches + PRs.
 - GitHub Actions: on PR → typecheck, lint, unit tests, build; on push to
   `main` → same + deploy to GitHub Pages.
-- ESLint + Prettier with defaults, `strict` TypeScript.
+- Biome for lint and formatting (ESLint's TypeScript parser doesn't support
+  TypeScript 7), `strict` TypeScript. Playwright e2e tests run in CI.
 - `npm run dev` serves on the LAN (`--host`) so it can be tried on the tablet
   directly from a dev machine.
 - README: what it is, link to the live site, controls cheat-sheet.
