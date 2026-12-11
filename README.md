@@ -75,6 +75,8 @@ then opens full-screen and works offline.
 npm install
 npm run dev      # dev server, also on your LAN (open it on the tablet)
 npm test         # unit tests
+npm run e2e      # end-to-end tests in Chromium (desktop + tablet profile);
+                 # first time: npx playwright install chromium
 npm run build    # typecheck + production build into dist/
 ```
 
