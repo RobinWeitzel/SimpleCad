@@ -4,6 +4,7 @@ import type { PenEvent, Tool } from './tool';
 import { localBox, objMatrix } from '../geom/transform';
 import { snap } from '../geom/snap';
 import { fmt } from '../ui/expr';
+import { isKept } from '../geom/section';
 
 const SNAP_PX = 16;
 
@@ -90,6 +91,7 @@ export class MeasureTool implements Tool {
     let best: THREE.Vector3 | null = null;
     let bestD = SNAP_PX;
     for (const c of cands) {
+      if (!isKept(this.app.vp.clipPlane, c)) continue; // cut away by the section
       const s = this.app.vp.project(c);
       if (!s) continue;
       const d = Math.hypot(s[0] - px[0], s[1] - px[1]);

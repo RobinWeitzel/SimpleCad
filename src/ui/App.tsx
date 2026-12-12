@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import {
   Ruler,
+  Slice,
   ListTree,
   Axis3d,
   ListChecks,
@@ -29,6 +30,7 @@ import { Keypad } from './Keypad';
 import { Properties } from './Properties';
 import { ObjectList } from './ObjectList';
 import { ArrayPanel } from './ArrayPanel';
+import { SectionPanel } from './SectionPanel';
 import { SHAPE_ICONS } from './icons';
 import { FileMenu } from './FileMenu';
 
@@ -213,6 +215,9 @@ export function App() {
               >
                 <ListTree size={20} />
               </Button>
+              <Button label="Section" active={!!app.section.value} onClick={() => app.toggleSection()}>
+                <Slice size={20} />
+              </Button>
               <Button label="Measure" active={app.toolId.value === 'measure'} onClick={() => app.toggleMeasure()}>
                 <Ruler size={20} />
               </Button>
@@ -283,6 +288,7 @@ export function App() {
           {app && !app.arrayDraft.value && <ContextBar app={app} />}
           {app && <ArrayPanel app={app} />}
           {app && <ObjectList app={app} />}
+          {app && <SectionPanel app={app} />}
           {app && !app.arrayDraft.value && <Properties app={app} />}
         </main>
       </div>

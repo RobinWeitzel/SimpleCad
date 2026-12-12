@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { isKept, sectionPlane } from '../src/geom/section';
 import { clipPlanes, fitDistance, screenAxes, viewDirection, viewPosition } from '../src/geom/views';
 import { len3 } from '../src/geom/vec';
 
@@ -50,5 +52,22 @@ describe('clipPlanes', () => {
       expect(far).toBeGreaterThanOrEqual(d * 2); // nor what lies behind it
       expect(far / near).toBeLessThanOrEqual(1e5); // the old fixed planes' ratio, or better
     }
+  });
+});
+
+describe('sectionPlane', () => {
+  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  it('cuts away the side facing the 3D view, or the other side when flipped', () => {
+    const y = sectionPlane({ axis: 'y', at: 5, flip: false });
+    expect(isKept(y, v(0, 10, 0))).toBe(true);
+    expect(isKept(y, v(0, 0, 0))).toBe(false);
+    expect(isKept(sectionPlane({ axis: 'y', at: 5, flip: true }), v(0, 0, 0))).toBe(true);
+    const x = sectionPlane({ axis: 'x', at: 0, flip: false });
+    expect(isKept(x, v(-1, 0, 0))).toBe(true);
+    expect(isKept(x, v(1, 0, 0))).toBe(false);
+    const z = sectionPlane({ axis: 'z', at: 10, flip: false });
+    expect(isKept(z, v(0, 0, 5))).toBe(true);
+    expect(isKept(z, v(0, 0, 15))).toBe(false);
+    expect(isKept(null, v(0, 0, 15))).toBe(true);
   });
 });

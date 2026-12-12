@@ -22,6 +22,7 @@ import {
 import { boxOf, clean, floorBelowRay, mirrorObj, rotateWorld, worldBox, type Axis } from './geom/transform';
 import { InputRouter } from './input/router';
 import { screenAxes } from './geom/views';
+import { isKept, sectionPlane, type Section } from './geom/section';
 import { SelectTool } from './tools/selectTool';
 import { PlaceTool } from './tools/placeTool';
 import { MeasureTool } from './tools/measureTool';
@@ -107,6 +108,8 @@ export class App {
   readonly arrayDraft = signal<ArraySpec | null>(null);
   private arrayIds: string[] = [];
   private arrayBase: Doc | null = null;
+  /** Section view: the plane cutting the scene, or null. View only (not exports). */
+  readonly section = signal<Section | null>(null);
   /** The object list panel is open. */
   readonly showList = signal(false);
   /** Taps add to / remove from the selection (tablet stand-in for Shift). */
@@ -170,6 +173,12 @@ export class App {
     this.scene = new SceneView(kernel);
     this.vp.scene.add(this.scene.root);
     effect(() => this.scene!.setShowHoles(this.settings.value.showHoles));
+    effect(() => {
+      const s = this.section.value;
+      const plane = s ? sectionPlane(s) : null;
+      this.vp.clipPlane = plane;
+      this.scene!.setSection(plane);
+    });
     effect(() => this.scene!.sync(this.doc.value, this.path.value, this.gesturing.value));
     let firstSettings = !prefs; // save adopted settings right away
     effect(() => {
@@ -550,6 +559,38 @@ export class App {
     if (!on) this.select([]);
   }
 
+  // ── Section view ─────────────────────────────────────────
+
+  /** Turn the section view on (across Y, through the middle of the scene) or off. */
+  toggleSection(): void {
+    if (this.section.value) {
+      this.section.value = null;
+      return;
+    }
+    const [min, max] = this.sectionRange('y');
+    this.section.value = { axis: 'y', at: clean((min + max) / 2, 1), flip: false };
+  }
+
+  /** Change the section; a new axis starts through the middle of the scene. */
+  setSection(patch: Partial<Section>): void {
+    const s = this.section.value;
+    if (!s) return;
+    const next = { ...s, ...patch };
+    if (patch.axis && patch.axis !== s.axis && patch.at === undefined) {
+      const [min, max] = this.sectionRange(patch.axis);
+      next.at = clean((min + max) / 2, 1);
+    }
+    this.section.value = next;
+  }
+
+  /** Extent of everything along a world axis, for the section slider. */
+  sectionRange(axis: Axis): [number, number] {
+    const box = this.scene ? this.scene.allBounds() : new THREE.Box3();
+    if (box.isEmpty()) return [-50, 50];
+    const i = 'xyz'.indexOf(axis);
+    return [Math.floor(box.min.getComponent(i)) - 1, Math.ceil(box.max.getComponent(i)) + 1];
+  }
+
   // ── Arrays ───────────────────────────────────────────────
 
   /** Start an array of the selection: opens the panel with a live preview. */
@@ -690,7 +731,7 @@ export class App {
     if (this.scene) {
       const objs = this.scene.pickables().filter((m) => !exclude?.has(m.userData.id));
       const rc = new THREE.Raycaster(new THREE.Vector3(w.x, w.y, fromTop ? 1e5 : w.z + 0.01), new THREE.Vector3(0, 0, -1));
-      const hit = rc.intersectObjects(objs, false)[0];
+      const hit = rc.intersectObjects(objs, false).find((h) => isKept(this.vp.clipPlane, h.point));
       if (hit) z = Math.max(0, hit.point.z);
     }
     return this.toLevel(new THREE.Vector3(w.x, w.y, z)).z;

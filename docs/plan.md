@@ -123,7 +123,9 @@ importing into CAD as a reference body; **PNG** screenshot of the view.
 - Import STL as an object (e.g. to check fit with a bought part).
 - Scene list panel (outliner) with show/hide/lock per object.
 - Multiple scenes/files in the browser storage with a simple file picker.
-- Section view (cut the scene with a plane to look inside).
+- ~~Section view (cut the scene with a plane to look inside).~~ Done: three.js
+  clipping plane across X/Y/Z, back faces drawn flat so cuts look filled,
+  picking and measuring ignore what is cut away; view (and PNG) only.
 
 ## 4. Input design
 

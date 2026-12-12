@@ -23,6 +23,8 @@ interface Node {
   obj: Obj;
   root: THREE.Group;
   mesh: THREE.Mesh;
+  /** Back faces in flat colour, shown with a section so cut solids look filled. */
+  cap: THREE.Mesh;
   edges: THREE.LineSegments;
   key: string;
 }
@@ -53,6 +55,8 @@ export class SceneView {
   private holeEdgeMat = new THREE.LineBasicMaterial({ color: 0x6b7280, transparent: true, opacity: 0.7 });
   private ghostMat = new THREE.MeshStandardMaterial({ color: 0xc7ccd4, transparent: true, opacity: 0.35, depthWrite: false });
   private ghostEdgeMat = new THREE.LineBasicMaterial({ color: 0x9aa3b0, transparent: true, opacity: 0.4 });
+  private capMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, color: 0xc8c8c8 });
+  private clip: THREE.Plane | null = null;
 
   constructor(private kernel: Kernel) {
     this.root.name = 'objects';
@@ -170,7 +174,29 @@ export class SceneView {
 
   // ── Nodes ────────────────────────────────────────────────
 
+  /** Cut the scene with a plane (null: no section). */
+  setSection(plane: THREE.Plane | null): void {
+    const changed = !!plane !== !!this.clip;
+    this.clip = plane;
+    if (changed) {
+      const planes = plane ? [plane] : null;
+      const mats: THREE.Material[] = [this.edgeMat, this.edgeSelMat, this.holeEdgeMat, this.ghostMat, this.ghostEdgeMat, this.capMat];
+      for (const n of this.nodes.values()) mats.push(n.mesh.material as THREE.Material);
+      for (const m of mats) {
+        m.clippingPlanes = planes;
+        m.needsUpdate = true;
+      }
+    }
+    this.restyle();
+  }
+
   private material(o: Obj): THREE.MeshStandardMaterial {
+    const m = this.makeMaterial(o);
+    m.clippingPlanes = this.clip ? [this.clip] : null;
+    return m;
+  }
+
+  private makeMaterial(o: Obj): THREE.MeshStandardMaterial {
     if (o.mode === 'hole') {
       return new THREE.MeshStandardMaterial({
         color: 0x9ca3af,
@@ -199,9 +225,11 @@ export class SceneView {
     const edges = new THREE.LineSegments(g.edges, this.edgeMat);
     edges.raycast = () => {};
     m.userData.edges = edges; // for snapping to corners
-    root.add(m, edges);
+    const cap = new THREE.Mesh(g.mesh, this.capMat);
+    cap.raycast = () => {};
+    root.add(m, edges, cap);
     this.level.add(root);
-    const n: Node = { obj: o, root, mesh: m, edges, key };
+    const n: Node = { obj: o, root, mesh: m, cap, edges, key };
     this.nodes.set(o.id, n);
     this.applyTransform(n, o);
   }
@@ -211,6 +239,7 @@ export class SceneView {
       const g = this.acquire(key, mesh);
       this.release(n.key);
       n.mesh.geometry = g.mesh;
+      n.cap.geometry = g.mesh;
       n.edges.geometry = g.edges;
       n.key = key;
     }
@@ -298,6 +327,7 @@ export class SceneView {
       n.edges.material = sel ? this.edgeSelMat : hole ? this.holeEdgeMat : this.edgeMat;
       n.mesh.visible = !hole || (!this.clean && (this.showHoles || sel));
       n.edges.visible = n.mesh.visible;
+      n.cap.visible = !!this.clip && !hole;
       const m = n.mesh.material as THREE.MeshStandardMaterial;
       if (hole) {
         m.opacity = sel ? 0.45 : id === this.hover ? 0.38 : 0.28;

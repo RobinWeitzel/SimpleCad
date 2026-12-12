@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createGrid } from './grid';
 import { type ViewName, clipPlanes, fitDistance, viewPosition } from '../geom/views';
 import type { Vec3 } from '../geom/vec';
+import { isKept } from '../geom/section';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -31,12 +32,15 @@ export class Viewport {
   private ro: ResizeObserver;
   readonly grid: THREE.Group;
   private raycaster = new THREE.Raycaster();
+  /** Section plane (world): what is cut away is neither drawn nor picked. */
+  clipPlane: THREE.Plane | null = null;
   private frameCbs: (() => void)[] = [];
 
   constructor(readonly container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setClearColor(0xf4f5f7);
+    this.renderer.localClippingEnabled = true;
     const canvas = this.renderer.domElement;
     canvas.style.touchAction = 'none';
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -192,7 +196,7 @@ export class Viewport {
   /** Objects hit by the ray through a pixel, nearest first. */
   raycast(px: [number, number], objects: THREE.Object3D[]): THREE.Intersection[] {
     this.ray(px);
-    return this.raycaster.intersectObjects(objects, false);
+    return this.raycaster.intersectObjects(objects, false).filter((h) => isKept(this.clipPlane, h.point));
   }
 
   /** Move the camera to a named view around the current target. */
