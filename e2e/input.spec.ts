@@ -95,21 +95,40 @@ test.describe('palm rejection', () => {
         pointerType: 'pen',
       });
 
+    /** Wait until the camera has stopped drifting (orbit inertia), however slow the machine. */
+    const settle = async () => {
+      let prev = await camera(page);
+      await expect
+        .poll(
+          async () => {
+            const c = await camera(page);
+            const still = c.every((v, i) => Math.abs(v - prev[i]) < 0.01);
+            prev = c;
+            return still;
+          },
+          { intervals: [250] },
+        )
+        .toBe(true);
+    };
+
     // A finger alone still orbits.
     const c0 = await camera(page);
     await touch('touchStart', 700, 400);
     for (let i = 1; i <= 8; i++) await touch('touchMove', 700 + i * 15, 400);
     await touch('touchEnd');
     await expect.poll(async () => near(await camera(page), c0)).toBe(false);
-    await page.waitForTimeout(800); // let the orbit inertia settle
+    await settle();
 
-    // Palm down and sliding, then the pen.
+    // Palm down and sliding (one move is enough to start an orbit), then the pen.
     const p0 = await camera(page);
     await touch('touchStart', 700, 400);
-    for (let i = 1; i <= 6; i++) await touch('touchMove', 700 + i * 15, 400);
+    await touch('touchMove', 760, 400);
     await pen('mousePressed');
-    for (let i = 7; i <= 12; i++) await touch('touchMove', 700 + i * 15, 400);
-    await page.waitForTimeout(500);
+    // The camera is put back where it was before the palm...
+    await expect.poll(async () => near(await camera(page), p0)).toBe(true);
+    // ...and the palm sliding on no longer moves it.
+    for (let i = 1; i <= 6; i++) await touch('touchMove', 760 + i * 15, 400);
+    await page.waitForTimeout(300);
     expect(near(await camera(page), p0)).toBe(true);
     await pen('mouseReleased');
     await touch('touchEnd');
