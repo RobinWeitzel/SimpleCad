@@ -30,8 +30,10 @@ Status: v1 complete (M0–M5). See
 
 While the pen touches the screen, a resting palm never moves the camera.
 
-Shapes: box (with optional rounded corners), cylinder, sphere, tube, cone,
-wedge, polygon prism and ring.
+Shapes: box (with optional rounded corners, also for rounded plates),
+cylinder, sphere, tube, cone, wedge, polygon prism, ring, slot, L/U/T
+profiles, and screw holes (metric clearance hole with a counterbore for a
+socket head, by M size, M2–M12; placed on a face, it sinks into it).
 
 Keys: B box, C cylinder, S sphere, D duplicate, Del delete, H hole/solid,
 G group, Shift+G ungroup, Enter edit group, M measure, arrows nudge

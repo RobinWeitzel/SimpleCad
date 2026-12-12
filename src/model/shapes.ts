@@ -1,7 +1,8 @@
 // The shape catalog: everything the app knows about each kind of shape.
 // Every shape is built with its base centred on the local origin (z = 0 up),
-// so a new object stands on whatever it is placed on, and every shape is
-// symmetric across its own x = 0 plane (mirroring relies on that).
+// so a new object stands on whatever it is placed on — except shapes that
+// `hang` below it (a screw hole sinks into the face it is placed on). Every
+// shape is symmetric across its own x = 0 plane (mirroring relies on that).
 import type { Kernel } from '../geom/kernel';
 import type { ShapeKind } from './types';
 
@@ -37,8 +38,50 @@ export interface ShapeDef {
   linked?: Record<string, string[]>;
   /** Size along local x, y, z (default: the axis parameters). */
   size?(p: Record<string, number>): Vec3;
+  /**
+   * The shape hangs down from its origin instead of standing on it: it
+   * spans z from −height up to `size.z − height` (a small lip above the
+   * face, so the cut is clean). Its height handle is at the bottom.
+   */
+  hangs?(p: Record<string, number>): number;
+  /** New objects of this kind start as holes. */
+  hole?: boolean;
+  /** Text of the dimension label for a parameter (default: the number, "Ø" for diameters). */
+  dimText?(key: string, v: number): string;
   /** Build the solid in local coordinates. Caller owns (deletes) the result. */
   build(k: Kernel, p: Record<string, number>): Manifold;
+}
+
+/** How far a hanging shape reaches above its origin, so it cuts through the face cleanly. */
+export const LIP = 0.2;
+
+/**
+ * Metric socket-head screws: clearance hole, counterbore diameter and
+ * depth (ISO 273 medium fit; DIN 974 for ISO 4762 heads). Sizes between
+ * rows are interpolated.
+ */
+const SCREWS: [m: number, clearance: number, bore: number, depth: number][] = [
+  [2, 2.4, 4.4, 2.4],
+  [2.5, 2.9, 5.5, 2.9],
+  [3, 3.4, 6.5, 3.4],
+  [4, 4.5, 8, 4.4],
+  [5, 5.5, 10, 5.4],
+  [6, 6.6, 11, 6.5],
+  [8, 9, 15, 8.6],
+  [10, 11, 18, 10.8],
+  [12, 13.5, 20, 13],
+];
+
+/** Clearance diameter, counterbore diameter and depth for an M size. */
+export function screwSize(m: number): { clearance: number; bore: number; depth: number } {
+  const i = Math.max(
+    1,
+    SCREWS.findIndex((r) => r[0] >= m),
+  );
+  const [m0, c0, b0, d0] = SCREWS[Math.min(i, SCREWS.length - 1) - 1];
+  const [m1, c1, b1, d1] = SCREWS[Math.min(i, SCREWS.length - 1)];
+  const f = Math.min(1, Math.max(0, (m - m0) / (m1 - m0)));
+  return { clearance: c0 + (c1 - c0) * f, bore: b0 + (b1 - b0) * f, depth: d0 + (d1 - d0) * f };
 }
 
 /** Facets on a full circle; enough to look smooth at mockup scale. */
@@ -170,12 +213,148 @@ export const SHAPES: Record<ShapeKind, ShapeDef> = {
       return m;
     },
   },
+  slot: {
+    kind: 'slot',
+    label: 'Slot',
+    params: [size('l', 'Length', 30), size('w', 'Width', 10), size('h', 'Height', 10)],
+    axes: { x: 'l', y: 'w', z: 'h' },
+    size: (p) => [Math.max(p.l, p.w), p.w, p.h],
+    // A rounded-end slot (stadium), e.g. for adjustment holes.
+    build: (k, p) => {
+      const r = p.w / 2;
+      const x = Math.max(0, p.l / 2 - r);
+      const ends = [-x, x].map((cx) => k.CrossSection.circle(r, CIRCLE_SEGMENTS).translate([cx, 0]));
+      const outline = k.CrossSection.hull(ends);
+      const m = outline.extrude(p.h);
+      for (const c of [...ends, outline]) c.delete();
+      return m;
+    },
+  },
+  lprofile: {
+    kind: 'lprofile',
+    label: 'L profile',
+    params: [size('l', 'Length', 40), size('w', 'Width', 20), size('h', 'Height', 20), size('t', 'Thickness', 3)],
+    axes: { x: 'l', y: 'w', z: 'h' },
+    // Angle: a leg along the floor and one up the back (−y), along X.
+    build: (k, p) => {
+      const t = wall(p.t, p.w, p.h);
+      const y0 = -p.w / 2,
+        y1 = p.w / 2;
+      return extrudeYZ(
+        k,
+        [
+          [y0, 0],
+          [y1, 0],
+          [y1, t],
+          [y0 + t, t],
+          [y0 + t, p.h],
+          [y0, p.h],
+        ],
+        p.l,
+      );
+    },
+  },
+  uprofile: {
+    kind: 'uprofile',
+    label: 'U profile',
+    params: [size('l', 'Length', 40), size('w', 'Width', 20), size('h', 'Height', 15), size('t', 'Thickness', 2)],
+    axes: { x: 'l', y: 'w', z: 'h' },
+    // Channel: a base and two side walls, open at the top.
+    build: (k, p) => {
+      const t = wall(p.t, p.w / 2, p.h);
+      const y0 = -p.w / 2,
+        y1 = p.w / 2;
+      return extrudeYZ(
+        k,
+        [
+          [y0, 0],
+          [y1, 0],
+          [y1, p.h],
+          [y1 - t, p.h],
+          [y1 - t, t],
+          [y0 + t, t],
+          [y0 + t, p.h],
+          [y0, p.h],
+        ],
+        p.l,
+      );
+    },
+  },
+  tprofile: {
+    kind: 'tprofile',
+    label: 'T profile',
+    params: [size('l', 'Length', 40), size('w', 'Width', 20), size('h', 'Height', 20), size('t', 'Thickness', 3)],
+    axes: { x: 'l', y: 'w', z: 'h' },
+    // A stem standing on the floor with a flange across the top.
+    build: (k, p) => {
+      const t = wall(p.t, p.w, p.h);
+      const s = t / 2,
+        f = p.w / 2,
+        top = p.h - t;
+      return extrudeYZ(
+        k,
+        [
+          [-s, 0],
+          [s, 0],
+          [s, top],
+          [f, top],
+          [f, p.h],
+          [-f, p.h],
+          [-f, top],
+          [-s, top],
+        ],
+        p.l,
+      );
+    },
+  },
+  screw: {
+    kind: 'screw',
+    label: 'Screw hole',
+    params: [{ key: 'm', label: 'Size (M)', default: 3, min: 2, max: 12, unit: '' }, size('h', 'Length', 16, 1)],
+    axes: { x: 'm', y: 'm', z: 'h' },
+    hole: true,
+    hangs: (p) => p.h,
+    dimText: (key, v) => (key === 'm' ? `M${v}` : String(v)),
+    size: (p) => {
+      const s = screwSize(p.m);
+      return [s.bore, s.bore, p.h + LIP];
+    },
+    // Clearance hole with a counterbore for a socket head, hanging down
+    // from the face it is placed on.
+    build: (k, p) => {
+      const s = screwSize(p.m);
+      const depth = Math.min(s.depth, p.h);
+      const shaft = k.Manifold.cylinder(p.h + LIP, s.clearance / 2, s.clearance / 2, CIRCLE_SEGMENTS, false).translate([0, 0, -p.h]);
+      const bore = k.Manifold.cylinder(depth + LIP, s.bore / 2, s.bore / 2, CIRCLE_SEGMENTS, false).translate([0, 0, -depth]);
+      const m = shaft.add(bore);
+      shaft.delete();
+      bore.delete();
+      return m;
+    },
+  },
 };
 
 /** A ring's tube can be at most half its outer diameter (no hole left). */
 function torusThickness(p: Record<string, number>): number {
   return Math.min(p.t, p.dia / 2 - 0.01);
 }
+
+/**
+ * Extrude a profile drawn in the YZ plane (as [y, z] points, counter-
+ * clockwise) along X, centred on x = 0.
+ */
+function extrudeYZ(k: Kernel, profile: [number, number][], length: number): Manifold {
+  const cs = new k.CrossSection([profile]);
+  const prism = cs.extrude(length);
+  cs.delete();
+  // (a, b, c) → (c − length/2, a, b)
+  const m = prism.transform([0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, -length / 2, 0, 0, 1]);
+  prism.delete();
+  return m;
+}
+
+/** A profile's wall: at most what still leaves the shape whole. */
+const wall = (t: number, ...limits: number[]) => Math.min(t, ...limits.map((l) => l - 0.01));
 
 /**
  * Regular polygon with a flat facing -y (so it sits flat on a face in front
@@ -192,7 +371,21 @@ function polygon(n: number, flats: number): [number, number][] {
 }
 
 /** Order of the shape library. */
-export const SHAPE_KINDS: ShapeKind[] = ['box', 'cylinder', 'sphere', 'tube', 'cone', 'wedge', 'prism', 'torus'];
+export const SHAPE_KINDS: ShapeKind[] = [
+  'box',
+  'cylinder',
+  'sphere',
+  'tube',
+  'cone',
+  'wedge',
+  'prism',
+  'torus',
+  'slot',
+  'lprofile',
+  'uprofile',
+  'tprofile',
+  'screw',
+];
 
 export function defaultParams(kind: ShapeKind): Record<string, number> {
   return Object.fromEntries(SHAPES[kind].params.map((d) => [d.key, d.default]));
@@ -214,4 +407,10 @@ export function shapeSize(kind: ShapeKind, params: Record<string, number>): Vec3
   const def = SHAPES[kind];
   const p = normalizeParams(kind, params);
   return def.size ? def.size(p) : [p[def.axes.x], p[def.axes.y], p[def.axes.z]];
+}
+
+/** Lowest local z of a shape: 0, or below 0 for shapes that hang. */
+export function shapeBottom(kind: ShapeKind, params: Record<string, number>): number {
+  const def = SHAPES[kind];
+  return def.hangs ? -def.hangs(normalizeParams(kind, params)) : 0;
 }

@@ -2,7 +2,7 @@
 // new document that shares unchanged objects with the old one.
 import type { Vec3 } from '../geom/vec';
 import type { Doc, Obj, ShapeKind, ShapeObj } from './types';
-import { defaultParams } from './shapes';
+import { SHAPES, defaultParams } from './shapes';
 import * as THREE from 'three';
 import type { GroupObj } from './types';
 import { boxOf, objMatrix, withMatrix, worldBox, clean, type Axis } from '../geom/transform';
@@ -22,7 +22,7 @@ export function nextColor(objs: Obj[]): string {
 }
 
 export function makeShape(kind: ShapeKind, pos: Vec3, color: string): ShapeObj {
-  return { id: newId(), kind, params: defaultParams(kind), pos, rot: [0, 0, 0], mode: 'solid', color };
+  return { id: newId(), kind, params: defaultParams(kind), pos, rot: [0, 0, 0], mode: SHAPES[kind].hole ? 'hole' : 'solid', color };
 }
 
 export function findObj(doc: Doc, id: string): Obj | undefined {

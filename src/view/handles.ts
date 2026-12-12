@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { effect } from '@preact/signals';
 import type { App } from '../app';
-import { SHAPES } from '../model/shapes';
+import { SHAPES, normalizeParams } from '../model/shapes';
 import { mapIds } from '../model/doc';
 import type { Obj, ShapeObj } from '../model/types';
 import { snap } from '../geom/snap';
@@ -70,17 +70,26 @@ interface LabelDef {
   edge: 'x' | 'y' | 'z';
 }
 
+/** Does the object hang down from its origin (its height handle is at the bottom)? */
+const hangs = (o: Obj) => o.kind !== 'group' && !!SHAPES[o.kind].hangs;
+
 function labelsFor(o: ShapeObj): LabelDef[] {
-  const a = SHAPES[o.kind].axes;
+  const def = SHAPES[o.kind];
+  const a = def.axes;
+  const text =
+    (key: string, prefix = '') =>
+    (x: ShapeObj) => {
+      const v = normalizeParams(x.kind, x.params)[key];
+      return def.dimText ? def.dimText(key, Number(fmt(v))) : prefix + fmt(v);
+    };
   const out: LabelDef[] = [];
   if (a.x === a.y) {
-    const prefix = o.kind === 'prism' ? '' : 'Ø ';
-    out.push({ key: a.x, text: (x) => prefix + fmt(x.params[a.x]), edge: 'x' });
+    out.push({ key: a.x, text: text(a.x, o.kind === 'prism' ? '' : 'Ø '), edge: 'x' });
   } else {
-    out.push({ key: a.x, text: (x) => fmt(x.params[a.x]), edge: 'x' });
-    out.push({ key: a.y, text: (x) => fmt(x.params[a.y]), edge: 'y' });
+    out.push({ key: a.x, text: text(a.x), edge: 'x' });
+    out.push({ key: a.y, text: text(a.y), edge: 'y' });
   }
-  if (a.z !== a.x) out.push({ key: a.z, text: (x) => fmt(x.params[a.z]), edge: 'z' });
+  if (a.z !== a.x) out.push({ key: a.z, text: text(a.z), edge: 'z' });
   return out;
 }
 
@@ -196,7 +205,8 @@ export class HandlesOverlay {
       'x-': w(b.min.x, 0, midZ),
       'y+': w(0, b.max.y, midZ),
       'y-': w(0, b.min.y, midZ),
-      'z+': w(0, 0, b.max.z),
+      // Shapes that hang from their origin grow downward: handle at the bottom.
+      'z+': w(0, 0, hangs(o) ? b.min.z : b.max.z),
     };
     const shape = o.kind === 'group' ? null : o;
     for (const [id, p] of Object.entries(sizeAt)) {
@@ -275,7 +285,8 @@ export class HandlesOverlay {
     const drag: Drag = { def, pointerId: e.pointerId, start: px, base: this.app.doc.value, obj: o, moved: false };
     const m = objMatrix(o);
     if (def.kind === 'size' && o.kind !== 'group') {
-      const dir = new THREE.Vector3().setComponent('xyz'.indexOf(def.axis!), def.side!).applyQuaternion(quatFromRot(o.rot));
+      const side = def.axis === 'z' && hangs(o) ? -1 : def.side!;
+      const dir = new THREE.Vector3().setComponent('xyz'.indexOf(def.axis!), side).applyQuaternion(quatFromRot(o.rot));
       const p = new THREE.Vector3(0, 0, 0).applyMatrix4(m);
       const t0 = closestOnLine(p, dir, ray);
       if (t0 !== null) drag.line = { p, d: dir, t0 };

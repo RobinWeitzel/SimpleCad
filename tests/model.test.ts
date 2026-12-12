@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { emptyDoc } from '../src/model/types';
 import { addObjects, duplicateObjs, makeShape, nextColor, PALETTE, removeObjects, updateObjects } from '../src/model/doc';
 import { History } from '../src/model/history';
-import { defaultParams, normalizeParams, shapeSize, SHAPE_KINDS, SHAPES } from '../src/model/shapes';
+import { defaultParams, normalizeParams, screwSize, shapeBottom, shapeSize, SHAPE_KINDS, SHAPES } from '../src/model/shapes';
 import { snap } from '../src/geom/snap';
 import { loadKernel } from '../src/geom/kernel';
+import { volumeOf } from '../src/geom/evaluate';
 import { buildShapeMesh, meshBounds, shapeKey } from '../src/geom/meshes';
 
 describe('doc ops', () => {
@@ -65,7 +66,7 @@ describe('shapes', () => {
     expect(normalizeParams('prism', { n: 5.6 }).n).toBe(6);
   });
 
-  it('every shape builds a valid solid on z = 0 whose bounds match its size', async () => {
+  it('every shape builds a valid solid from its bottom whose bounds match its size', async () => {
     const k = await loadKernel();
     const variants = SHAPE_KINDS.flatMap((kind) =>
       [defaultParams(kind), { ...defaultParams(kind), n: 5, r: 4, top: 8, wall: 3 }].map((p) => [kind, p] as const),
@@ -77,8 +78,10 @@ describe('shapes', () => {
       m.delete();
       const b = meshBounds(buildShapeMesh(k, kind, p));
       const s = shapeSize(kind, p);
-      expect(b.min[2], kind).toBeCloseTo(0);
-      expect(b.max[2], kind).toBeCloseTo(s[2], 1);
+      const z0 = shapeBottom(kind, p);
+      expect(z0 === 0 || !!SHAPES[kind].hangs, kind).toBe(true);
+      expect(b.min[2], kind).toBeCloseTo(z0);
+      expect(b.max[2], kind).toBeCloseTo(z0 + s[2], 1);
       expect(b.max[0] - b.min[0], kind).toBeCloseTo(s[0], 0);
       expect(b.max[1] - b.min[1], kind).toBeCloseTo(s[1], 0);
       expect((b.min[0] + b.max[0]) / 2, kind).toBeCloseTo(0); // symmetric across x = 0
@@ -97,5 +100,52 @@ describe('shapes', () => {
 
   it('cache key depends only on normalized params', () => {
     expect(shapeKey('box', { w: 10, d: 20, h: 30 })).toBe(shapeKey('box', { h: 30, w: 10, d: 20, junk: 1 }));
+  });
+});
+
+describe('profile shapes', () => {
+  const vol = async (kind: Parameters<typeof normalizeParams>[0], p: Record<string, number>) => {
+    const k = await loadKernel();
+    const m = SHAPES[kind].build(k, normalizeParams(kind, p));
+    const v = m.volume();
+    m.delete();
+    return v;
+  };
+
+  it('L, U and T profiles have the expected cross-sections', async () => {
+    expect(await vol('lprofile', { l: 50, w: 20, h: 30, t: 4 })).toBeCloseTo(50 * (20 * 4 + (30 - 4) * 4), 0);
+    expect(await vol('uprofile', { l: 50, w: 20, h: 15, t: 2 })).toBeCloseTo(50 * (20 * 2 + 2 * (15 - 2) * 2), 0);
+    expect(await vol('tprofile', { l: 50, w: 20, h: 30, t: 4 })).toBeCloseTo(50 * (20 * 4 + (30 - 4) * 4), 0);
+  });
+
+  it('a profile wall too thick for its size still builds', async () => {
+    expect(await vol('uprofile', { l: 10, w: 10, h: 10, t: 50 })).toBeGreaterThan(0);
+  });
+
+  it('a slot is a rectangle with round ends', async () => {
+    expect(await vol('slot', { l: 30, w: 10, h: 5 })).toBeCloseTo((20 * 10 + Math.PI * 25) * 5, -1);
+    // Shorter than wide: just a round peg.
+    expect(shapeSize('slot', { l: 4, w: 10, h: 5 })).toEqual([10, 10, 5]);
+  });
+
+  it('screw holes use standard clearance and counterbore sizes', () => {
+    expect(screwSize(3)).toEqual({ clearance: 3.4, bore: 6.5, depth: 3.4 });
+    expect(screwSize(4)).toEqual({ clearance: 4.5, bore: 8, depth: 4.4 });
+    const between = screwSize(3.5);
+    expect(between.clearance).toBeCloseTo(3.95);
+    expect(screwSize(12).bore).toBe(20);
+    // New screw holes are holes, hanging below where they are placed.
+    expect(makeShape('screw', [0, 0, 0], '#000000').mode).toBe('hole');
+    expect(makeShape('slot', [0, 0, 0], '#000000').mode).toBe('solid');
+    expect(shapeBottom('screw', { m: 3, h: 16 })).toBe(-16);
+  });
+
+  it('a screw hole placed on a plate cuts a counterbored hole into it', async () => {
+    const k = await loadKernel();
+    const plate = { ...makeShape('box', [0, 0, 0], '#ffffff'), params: { w: 40, d: 40, h: 10 } };
+    const screw = { ...makeShape('screw', [0, 0, 10], '#000000'), params: { m: 3, h: 16 } }; // on the top face
+    const s = screwSize(3);
+    const expected = 40 * 40 * 10 - Math.PI * (s.bore / 2) ** 2 * s.depth - Math.PI * (s.clearance / 2) ** 2 * (10 - s.depth);
+    expect(volumeOf(k, plate, [screw])).toBeCloseTo(expected, -1);
   });
 });

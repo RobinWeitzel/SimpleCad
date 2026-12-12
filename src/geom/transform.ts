@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import type { Vec3 } from './vec';
 import type { GroupObj, Obj, ShapeObj } from '../model/types';
-import { SHAPES, normalizeParams, shapeSize } from '../model/shapes';
+import { SHAPES, normalizeParams, shapeBottom, shapeSize } from '../model/shapes';
 
 const DEG = Math.PI / 180;
 export type Axis = 'x' | 'y' | 'z';
@@ -47,7 +47,8 @@ export function localBox(o: Obj): THREE.Box3 {
     return box;
   }
   const [x, y, z] = extents(o);
-  return new THREE.Box3(new THREE.Vector3(-x / 2, -y / 2, 0), new THREE.Vector3(x / 2, y / 2, z));
+  const z0 = shapeBottom(o.kind, o.params);
+  return new THREE.Box3(new THREE.Vector3(-x / 2, -y / 2, z0), new THREE.Vector3(x / 2, y / 2, z0 + z));
 }
 
 /**

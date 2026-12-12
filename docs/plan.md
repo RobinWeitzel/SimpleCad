@@ -109,9 +109,12 @@ importing into CAD as a reference body; **PNG** screenshot of the view.
 ### 3.2 Later (only if v1 feels right)
 
 - Linear and circular array.
-- "Profile" shapes defined by typed values instead of drawing: L/U/T-profile,
+- ~~"Profile" shapes defined by typed values instead of drawing: L/U/T-profile,
   slot, rounded rectangle plate, standard screw holes (M3/M4 clearance +
-  counterbore as one hole shape).
+  counterbore as one hole shape).~~ Done: slot, L/U/T profiles (extruded
+  along X), screw hole (M2–M12, ISO 273 clearance + DIN 974 counterbore,
+  hangs from the face it is placed on and starts as a hole); a rounded
+  plate is a box with a corner radius.
 - Shell (hollow out a solid with a wall thickness) — Manifold can approximate
   this for simple shapes.
 - Import STL as an object (e.g. to check fit with a bought part).
