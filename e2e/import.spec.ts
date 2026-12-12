@@ -38,7 +38,7 @@ function boxSTL(min: number[], max: number[], dropLast = false): Buffer {
   buf.writeUInt32LE(tris.length, 80);
   tris.forEach((t, i) => {
     const o = 84 + i * 50 + 12;
-    t.forEach((vi, j) => v[vi].forEach((c, k) => buf.writeFloatLE(c, o + j * 12 + k * 4)));
+    for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) buf.writeFloatLE(v[t[j]][k], o + j * 12 + k * 4);
   });
   return buf;
 }
