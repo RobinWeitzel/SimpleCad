@@ -58,7 +58,8 @@ export function paint(o: Obj, color: string): Obj {
   return o.kind === 'group' ? { ...o, color, children: o.children.map((c) => paint(c, color)) } : { ...o, color };
 }
 
-function reId(o: Obj): Obj {
+/** A deep copy with fresh ids throughout. */
+export function reId(o: Obj): Obj {
   return o.kind === 'group' ? { ...o, id: newId(), children: o.children.map(reId) } : { ...o, id: newId() };
 }
 

@@ -25,6 +25,8 @@ import { screenAxes } from './geom/views';
 import { SelectTool } from './tools/selectTool';
 import { PlaceTool } from './tools/placeTool';
 import { MeasureTool } from './tools/measureTool';
+import { ArrayTool } from './tools/arrayTool';
+import { arrayCopies, type ArraySpec } from './model/arrays';
 import type { Tool } from './tools/tool';
 import { Autosave, loadAutosave, loadSettings, parseDoc, saveSettings } from './io/storage';
 import { newerVersion } from './model/validate';
@@ -101,6 +103,10 @@ export class App {
   });
   /** Why snapping is suspended right now (Alt key, pen button, resting finger). */
   readonly snapOff = signal<ReadonlySet<string>>(new Set());
+  /** The array being set up (its copies are previewed), or null. */
+  readonly arrayDraft = signal<ArraySpec | null>(null);
+  private arrayIds: string[] = [];
+  private arrayBase: Doc | null = null;
   /** The object list panel is open. */
   readonly showList = signal(false);
   /** Taps add to / remove from the selection (tablet stand-in for Shift). */
@@ -542,6 +548,64 @@ export class App {
     this.tool.cancel();
     this.setTool(on ? this.selectTool : new MeasureTool(this));
     if (!on) this.select([]);
+  }
+
+  // ── Arrays ───────────────────────────────────────────────
+
+  /** Start an array of the selection: opens the panel with a live preview. */
+  startArray(): void {
+    if (this.status.value !== 'ready' || !this.selection.value.length) return;
+    this.stopInteraction();
+    this.arrayIds = [...this.selection.value];
+    this.arrayBase = this.doc.value;
+    this.setTool(new ArrayTool(this));
+    this.beginGesture();
+    this.setArray({ kind: 'line', count: 3, axis: 'x', spacing: this.arraySpacing('x') });
+  }
+
+  /** A gap that puts copies side by side along an axis, on the grid. */
+  arraySpacing(axis: Axis): number {
+    const size = boxOf(this.levelObjs.value.filter((o) => this.arrayIds.includes(o.id)))
+      .getSize(new THREE.Vector3())
+      .getComponent('xyz'.indexOf(axis));
+    const grid = this.settings.value.grid || 1;
+    return Math.ceil(((size || 20) + grid) / grid) * grid;
+  }
+
+  /** Change the array being set up and update the preview. */
+  setArray(spec: ArraySpec): void {
+    const base = this.arrayBase;
+    if (!base) return;
+    this.arrayDraft.value = spec;
+    this.preview(this.levelEdit(base, (objs) => [...objs, ...arrayCopies(objs, this.arrayIds, spec)]));
+  }
+
+  /** Keep the copies (one undo step) and select originals and copies. */
+  finishArray(): void {
+    const base = this.arrayBase;
+    if (!base || !(this.tool instanceof ArrayTool)) return;
+    const before = new Set((levelObjects(base, this.path.value) ?? []).map((o) => o.id));
+    const copies = this.levelObjs.value.filter((o) => !before.has(o.id)).map((o) => o.id);
+    this.endGesture();
+    this.arrayDraft.value = null;
+    this.arrayBase = null;
+    this.setTool(this.selectTool);
+    this.select([...this.arrayIds, ...copies]);
+  }
+
+  /** Close the array panel without making copies. */
+  cancelArray(): void {
+    if (!(this.tool instanceof ArrayTool)) return;
+    this.tool.cancel();
+    this.setTool(this.selectTool);
+  }
+
+  /** Drop the array preview (the array tool's cancel). */
+  dropArrayPreview(): void {
+    if (!this.arrayBase) return;
+    this.cancelGesture();
+    this.arrayDraft.value = null;
+    this.arrayBase = null;
   }
 
   /** Called by the place tool after it committed a new object. */

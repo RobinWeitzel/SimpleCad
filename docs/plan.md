@@ -108,7 +108,8 @@ importing into CAD as a reference body; **PNG** screenshot of the view.
 
 ### 3.2 Later (only if v1 feels right)
 
-- Linear and circular array.
+- ~~Linear and circular array.~~ Done: copies are plain objects (no live link),
+  previewed while set up, one undo step; circles are about a vertical axis.
 - ~~"Profile" shapes defined by typed values instead of drawing: L/U/T-profile,
   slot, rounded rectangle plate, standard screw holes (M3/M4 clearance +
   counterbore as one hole shape).~~ Done: slot, L/U/T profiles (extruded

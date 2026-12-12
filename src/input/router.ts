@@ -194,6 +194,15 @@ export class InputRouter {
 
   private onKey(e: KeyboardEvent) {
     if (this.app.keypad.value) return;
+    // While an array is being set up, only Enter (keep) and Esc (cancel).
+    if (this.app.arrayDraft.value) {
+      if (e.key === 'Enter') this.app.finishArray();
+      else if (e.key === 'Escape') this.app.cancelArray();
+      else if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return;
+      else this.app.cancelArray();
+      e.preventDefault();
+      return;
+    }
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     // Enter and Space press a focused button; don't take them over.

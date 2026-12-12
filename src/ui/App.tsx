@@ -7,6 +7,7 @@ import {
   ListChecks,
   Box,
   Copy,
+  LayoutGrid,
   Eye,
   EyeOff,
   Group,
@@ -27,6 +28,7 @@ import { SHAPES, SHAPE_KINDS } from '../model/shapes';
 import { Keypad } from './Keypad';
 import { Properties } from './Properties';
 import { ObjectList } from './ObjectList';
+import { ArrayPanel } from './ArrayPanel';
 import { SHAPE_ICONS } from './icons';
 import { FileMenu } from './FileMenu';
 
@@ -144,6 +146,9 @@ function ContextBar({ app }: { app: Controller }) {
       </Button>
       <Button label="Duplicate" onClick={() => app.duplicateSelection()}>
         <Copy size={20} />
+      </Button>
+      <Button label="Array" onClick={() => app.startArray()}>
+        <LayoutGrid size={20} />
       </Button>
       <Button label="Delete" onClick={() => app.deleteSelection()}>
         <Trash2 size={20} />
@@ -275,9 +280,10 @@ export function App() {
                 />
               );
             })()}
-          {app && <ContextBar app={app} />}
+          {app && !app.arrayDraft.value && <ContextBar app={app} />}
+          {app && <ArrayPanel app={app} />}
           {app && <ObjectList app={app} />}
-          {app && <Properties app={app} />}
+          {app && !app.arrayDraft.value && <Properties app={app} />}
         </main>
       </div>
       {app && <Keypad app={app} />}

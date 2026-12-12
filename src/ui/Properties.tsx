@@ -21,7 +21,7 @@ import type { Obj, ShapeObj } from '../model/types';
 import type { Vec3 } from '../geom/vec';
 import { fmt } from './expr';
 
-function Field(props: { label: string; value: number; unit: string; onTap: () => void }) {
+export function Field(props: { label: string; value: number; unit: string; onTap: () => void }) {
   return (
     <button class="field" onClick={props.onTap} aria-label={`${props.label}: ${fmt(props.value)} ${props.unit}`}>
       <span class="label">{props.label}</span>

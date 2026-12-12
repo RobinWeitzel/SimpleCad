@@ -239,3 +239,17 @@ body { background: var(--bg); overflow: hidden; overscroll-behavior: none; user-
 .outliner .icon.on { color: var(--accent); }
 .locked-note { margin: 0 0 8px; padding: 6px 8px; border-radius: 8px; background: #fef3c7; font-size: 12px; color: #92400e; }
 .link { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }
+
+/* Array panel */
+.array-panel {
+  /* Where the properties panel is (hidden meanwhile), so the preview stays in view. */
+  position: absolute; top: 8px; right: 8px; width: 260px; max-height: calc(100% - 16px); overflow-y: auto; padding: 10px 12px 12px;
+  border-radius: 14px; background: rgba(255, 255, 255, 0.97); border: 1px solid var(--line); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.12);
+}
+.array-panel header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+.array-panel header small { color: var(--muted); }
+.array-panel .segmented { margin-bottom: 8px; }
+.array-panel .check { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 14px; }
+.array-panel .check input { width: 20px; height: 20px; }
+.array-panel .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.chip.primary { background: var(--accent); color: #fff; border-color: var(--accent); }

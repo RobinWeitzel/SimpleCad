@@ -21,6 +21,7 @@ Status: v1 complete (M0–M5). See
 | Group | select several, then **Group**; **Ungroup** gives the parts back | tap |
 | Edit a group's parts | double-tap the group (or **Edit parts**); **Done** to leave | double-tap |
 | Measure | **Measure**, then tap two points (snaps to corners and centres) | tap |
+| Array | select, then **Array**: a line (count, spacing, X/Y/Z) or a circle (count, angle, centre, turn copies), previewed live; **Done** keeps the copies | tap |
 | Object list | **Objects**: tap a row to select, double-tap a group to edit it; eye hides, lock stops moving, editing and deleting | tap |
 | No snapping for a moment | hold Alt, or the pen's side button | rest a finger on the screen while using the pen |
 | Orbit | right drag | 1 finger |
