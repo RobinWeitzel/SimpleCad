@@ -3,7 +3,7 @@
 import { del, get, set } from 'idb-keyval';
 import type { Doc, Settings } from '../model/types';
 import { newerVersion, sanitizeDoc, sanitizeSettings, type ParseResult } from '../model/validate';
-import { newId } from '../model/doc';
+import { newId, withoutUnusedAssets } from '../model/doc';
 
 /** The single autosaved document of versions before scenes. */
 const OLD_DOC_KEY = 'simplecad.doc';
@@ -162,7 +162,7 @@ export class Autosave {
     const d = this.latest;
     const id = this.target;
     this.latest = null;
-    await saveSceneDoc(id, d);
+    await saveSceneDoc(id, withoutUnusedAssets(d));
     this.onSaved(id);
   }
 }

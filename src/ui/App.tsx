@@ -185,7 +185,8 @@ export function App() {
       const f = e.dataTransfer?.files[0];
       if (!f) return;
       e.preventDefault();
-      void a.openFile(f);
+      if (/\.stl$/i.test(f.name)) void a.importSTL(f);
+      else void a.openFile(f);
     };
     window.addEventListener('dragover', over);
     window.addEventListener('drop', drop);

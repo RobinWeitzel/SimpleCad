@@ -78,7 +78,7 @@ test('place, size, cut, group and export', async ({ page }) => {
 
   // Export STL: a box with a round hole through it.
   await tapLocator(page, page.locator('button[title="Menu"]'));
-  const [download] = await Promise.all([page.waitForEvent('download'), tapLocator(page, page.locator('.menu button', { hasText: 'STL' }))]);
+  const [download] = await Promise.all([page.waitForEvent('download'), tapLocator(page, page.getByRole('menuitem', { name: /^STL/ }))]);
   expect(download.suggestedFilename()).toMatch(/\.stl$/);
   const path = await download.path();
   const { tris, volume } = stlVolume(readFileSync(path));

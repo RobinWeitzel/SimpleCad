@@ -1,4 +1,5 @@
 import type { Vec3 } from '../geom/vec';
+import type { StoredAsset } from '../geom/assets';
 
 export type ShapeKind =
   | 'box'
@@ -13,7 +14,8 @@ export type ShapeKind =
   | 'lprofile'
   | 'uprofile'
   | 'tprofile'
-  | 'screw';
+  | 'screw'
+  | 'mesh';
 
 interface ObjBase {
   id: string;
@@ -34,6 +36,10 @@ export interface ShapeObj extends ObjBase {
   params: Record<string, number>;
   /** Hollowed out to this wall thickness (mm), optionally open at the top. Only shapes that support it. */
   shell?: Shell;
+  /** kind 'mesh': id of the imported mesh in Doc.assets. */
+  asset?: string;
+  /** kind 'mesh': mirrored across its own x = 0 plane (imported meshes aren't symmetric). */
+  flip?: boolean;
 }
 
 export interface Shell {
@@ -64,6 +70,8 @@ export interface Doc {
   version: 1;
   units: 'mm';
   objects: Obj[];
+  /** Imported meshes, by id, shared by the objects that use them. */
+  assets?: Record<string, StoredAsset>;
 }
 
 export const DEFAULT_SETTINGS: Settings = { grid: 5, showHoles: true };

@@ -3,6 +3,7 @@ import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Kernel } from '../geom/kernel';
 import { MeshCache, geometryKey, overlappingHoles as overlapping, type ColoredMesh } from '../geom/evaluate';
 import { levelMatrix, levelObjects } from '../model/doc';
+import { registerAssets } from '../geom/assets';
 import type { Doc, Obj } from '../model/types';
 
 const CREASE = (30 * Math.PI) / 180;
@@ -74,6 +75,7 @@ export class SceneView {
    * most every LIVE_CUT_MS, and right away by the next non-live sync.
    */
   sync(doc: Doc, path: string[], live = false): void {
+    registerAssets(doc.assets);
     this.last = { doc, path };
     if (!live && this.recutTimer !== null) {
       clearTimeout(this.recutTimer);

@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { Box, Circle, CircleDot, Cone, Cylinder, Donut, Group, Hexagon, TriangleRight } from 'lucide-preact';
+import { Shapes, Box, Circle, CircleDot, Cone, Cylinder, Donut, Group, Hexagon, TriangleRight } from 'lucide-preact';
 import { SHAPES } from '../model/shapes';
 import type { Obj, ShapeKind } from '../model/types';
 
@@ -39,6 +39,7 @@ export const SHAPE_ICONS: Record<ShapeKind, Icon> = {
   uprofile: outline('M4 5v14h16V5h-4v10H8V5z'),
   tprofile: outline('M3 4h18v4h-7v12h-4V8H3z'),
   screw: outline('M6 3h12v5h-4v13h-4V8H6z', true),
+  mesh: Shapes,
 };
 
 export function objIcon(o: Obj): Icon {

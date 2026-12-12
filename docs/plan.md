@@ -120,7 +120,11 @@ importing into CAD as a reference body; **PNG** screenshot of the view.
   cavity is the same shape shrunk by the wall (box, cylinder, cone
   (approximate taper), polygon, slot open or closed; sphere, ring closed).
   Not for groups, profiles or wedges.
-- Import STL as an object (e.g. to check fit with a bought part).
+- ~~Import STL as an object (e.g. to check fit with a bought part).~~ Done:
+  binary/ASCII, welded, must be watertight (inside-out is fixed); stored once
+  per document as base64 (`Doc.assets`, content-hashed ids, unused ones
+  dropped on save); a `mesh` object sized by width/depth/height, mirrored
+  with a flag since meshes aren't symmetric.
 - Scene list panel (outliner) with show/hide/lock per object.
 - ~~Multiple scenes/files in the browser storage with a simple file picker.~~
   Done: scenes under their own keys with names and thumbnails; New scene and

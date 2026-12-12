@@ -3,7 +3,8 @@
 import type { Vec3 } from '../geom/vec';
 import { DEFAULT_SETTINGS, emptyDoc, type Doc, type Obj, type Settings, type ShapeKind } from './types';
 import { SHAPES, SHAPE_KINDS, normalizeParams } from './shapes';
-import { newId } from './doc';
+import { newId, pruneAssets } from './doc';
+import { validAsset, type StoredAsset } from '../geom/assets';
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const FALLBACK_COLOR = '#9ca3af';
@@ -81,6 +82,16 @@ export function sanitizeDoc(input: unknown, migrations = MIGRATIONS, current = F
   if (!data || !Array.isArray(data.objects)) return null;
   const ids = new Set<string>();
   let skipped = 0;
+  // Imported meshes first: objects refer to them.
+  const assets: Record<string, StoredAsset> = {};
+  if (isRecord(data.assets)) {
+    for (const [id, a] of Object.entries(data.assets)) {
+      if (isRecord(a) && typeof a.positions === 'string' && typeof a.indices === 'string') {
+        const asset = { name: typeof a.name === 'string' ? a.name : 'Imported', positions: a.positions, indices: a.indices };
+        if (validAsset(asset)) assets[id] = asset;
+      }
+    }
+  }
 
   const obj = (v: unknown): Obj | null => {
     if (!isRecord(v)) {
@@ -108,6 +119,14 @@ export function sanitizeDoc(input: unknown, migrations = MIGRATIONS, current = F
       }
       return { ...base, kind: 'group', children };
     }
+    if (v.kind === 'mesh') {
+      if (typeof v.asset !== 'string' || !assets[v.asset]) {
+        skipped++;
+        return null;
+      }
+      const params = normalizeParams('mesh', (isRecord(v.params) ? v.params : {}) as Record<string, number>);
+      return { ...base, kind: 'mesh', params, asset: v.asset, ...(v.flip === true ? { flip: true } : {}) };
+    }
     if (typeof v.kind !== 'string' || !SHAPE_KINDS.includes(v.kind as ShapeKind)) {
       skipped++;
       return null;
@@ -127,7 +146,7 @@ export function sanitizeDoc(input: unknown, migrations = MIGRATIONS, current = F
 
   const objects = list(data.objects);
   return {
-    doc: { ...emptyDoc(), objects },
+    doc: { ...emptyDoc(), objects, ...(Object.keys(assets).length ? { assets: pruneAssets(objects, assets) } : {}) },
     skipped,
     ...(isRecord(data.settings) ? { settings: sanitizeSettings(data.settings) } : {}),
   };

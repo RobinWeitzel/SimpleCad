@@ -68,6 +68,10 @@ else.
 - **Open file / Save file** — projects are `.simplecad.json` files, named
   after the scene. Opening a file (or dropping one onto the window) adds it
   as a new scene. Ctrl+S / Ctrl+O also work.
+- **Import STL** — a bought part or a model from elsewhere becomes an
+  object you can move, resize, mirror and cut (drop an `.stl` onto the
+  window too). It must be a closed solid; up to 200,000 triangles. It is
+  saved with the scene and in project files.
 - **3MF** — for slicers: one object per part, with colours.
 - **STL** — everything merged into one mesh.
 - **Image (PNG)** — the current view at 2× resolution, without grid or

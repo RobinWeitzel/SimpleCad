@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { FilePlus2, FolderOpen, Image, Layers, Menu, Package, Printer, Save } from 'lucide-preact';
+import { FilePlus2, FileUp, FolderOpen, Image, Layers, Menu, Package, Printer, Save } from 'lucide-preact';
 import type { App } from '../app';
 
 /** Top-bar menu with file and export actions. */
@@ -50,6 +50,9 @@ export function FileMenu({ app }: { app: App }) {
           </button>
           <button role="menuitem" onClick={run(() => void app.openFile())}>
             <FolderOpen size={18} /> Open file…
+          </button>
+          <button role="menuitem" onClick={run(() => void app.importSTL())}>
+            <FileUp size={18} /> Import STL… <small>as an object</small>
           </button>
           <button role="menuitem" onClick={run(() => app.saveFile())}>
             <Save size={18} /> Save file

@@ -96,6 +96,11 @@ export function mirrorObj(o: Obj, axis: Axis, c?: THREE.Vector3): Obj {
   const center = c ?? worldBox(o).getCenter(new THREE.Vector3());
   const m = reflection(axis, center).multiply(objMatrix(o)).multiply(FLIP_X);
   const out = withMatrix(o, m);
+  if (o.kind === 'mesh') {
+    // Not symmetric like the built-in shapes: mirror the mesh itself too.
+    const { flip: _, ...rest } = out as ShapeObj;
+    return o.flip ? rest : { ...rest, flip: true };
+  }
   if (o.kind !== 'group') return out;
   return { ...(out as GroupObj), children: o.children.map((ch) => mirrorObj(ch, 'x', new THREE.Vector3())) };
 }

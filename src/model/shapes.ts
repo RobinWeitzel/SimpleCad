@@ -4,6 +4,7 @@
 // `hang` below it (a screw hole sinks into the face it is placed on). Every
 // shape is symmetric across its own x = 0 plane (mirroring relies on that).
 import type { Kernel } from '../geom/kernel';
+import { buildAsset } from '../geom/assets';
 import type { Shell, ShapeKind } from './types';
 
 export interface ParamDef {
@@ -391,6 +392,15 @@ export const SHAPES: Record<ShapeKind, ShapeDef> = {
       return m;
     },
   },
+  mesh: {
+    kind: 'mesh',
+    label: 'Imported',
+    params: [size('w', 'Width', 20), size('d', 'Depth', 20), size('h', 'Height', 20)],
+    axes: { x: 'w', y: 'd', z: 'h' },
+    // The geometry comes from the object's asset (see buildShape); this
+    // stand-in only shows if the asset is missing.
+    build: (k, p) => k.Manifold.cube([p.w, p.d, p.h], false).translate([-p.w / 2, -p.d / 2, 0]),
+  },
 };
 
 /** A ring's tube can be at most half its outer diameter (no hole left). */
@@ -478,9 +488,20 @@ export function shapeBottom(kind: ShapeKind, params: Record<string, number>): nu
  * Build a shape, hollowed out if it has a shell its kind supports.
  * Caller owns (deletes) the result.
  */
-export function buildShape(k: Kernel, kind: ShapeKind, params: Record<string, number>, shell?: Shell): Manifold {
+export function buildShape(
+  k: Kernel,
+  kind: ShapeKind,
+  params: Record<string, number>,
+  shell?: Shell,
+  mesh?: { asset?: string; flip?: boolean },
+): Manifold {
   const def = SHAPES[kind];
   const p = normalizeParams(kind, params);
+  if (kind === 'mesh') {
+    const m = mesh?.asset ? buildAsset(k, mesh.asset, [p.w, p.d, p.h], mesh.flip) : null;
+    if (m) return m;
+    throw new Error(`imported mesh ${mesh?.asset ?? '(none)'} is missing or not a closed solid`);
+  }
   const solid = def.build(k, p);
   const inner = shell && shell.wall > 0 && def.shell ? def.shell.inner(p, shell.wall, shell.open && def.shell.open) : null;
   if (!inner) return solid;

@@ -19,10 +19,16 @@ import {
   paint,
   ungroupObjs,
   type AlignAt,
+  makeShape,
+  nextColor,
+  withoutUnusedAssets,
 } from './model/doc';
 import { boxOf, clean, floorBelowRay, mirrorObj, rotateWorld, worldBox, type Axis } from './geom/transform';
 import { InputRouter } from './input/router';
 import { screenAxes } from './geom/views';
+import { encodeAsset, meshManifold, registerAssets } from './geom/assets';
+import { parseSTL, weld, type IndexedMesh } from './io/stl';
+import { snap } from './geom/snap';
 import { isKept, sectionPlane, type Section } from './geom/section';
 import { SelectTool } from './tools/selectTool';
 import { PlaceTool } from './tools/placeTool';
@@ -61,6 +67,8 @@ export interface KeypadRequest {
 }
 
 const FLOOR = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+/** Larger imports would make cutting and saving slow on a tablet. */
+const MAX_IMPORT_TRIANGLES = 200_000;
 
 /** Set or clear an optional flag, leaving no `false` behind in saved files. */
 function setFlag(o: Obj, key: 'hidden' | 'locked', on: boolean): Obj {
@@ -952,7 +960,7 @@ export class App {
   }
 
   saveFile(): void {
-    const json = JSON.stringify(this.doc.value, null, 1);
+    const json = JSON.stringify(withoutUnusedAssets(this.doc.value), null, 1);
     download(new Blob([json], { type: 'application/json' }), `${this.fileBase()}.simplecad.json`);
   }
 
@@ -984,6 +992,54 @@ export class App {
   }
 
   /**
+   * Import an STL file as an object, standing on the floor in the middle of
+   * the view. It must be a closed, watertight solid (so holes can cut it).
+   */
+  async importSTL(file?: File): Promise<void> {
+    if (!this.kernel) return;
+    const f = file ?? (await pickFile('.stl,model/stl'));
+    if (!f) return;
+    let mesh: IndexedMesh;
+    try {
+      mesh = weld(parseSTL(await f.arrayBuffer()));
+    } catch {
+      this.toast('That is not an STL file', 4000);
+      return;
+    }
+    const tris = mesh.indices.length / 3;
+    if (!tris) {
+      this.toast('That STL file has no triangles', 4000);
+      return;
+    }
+    if (tris > MAX_IMPORT_TRIANGLES) {
+      this.toast(`That model has ${tris.toLocaleString()} triangles; up to ${MAX_IMPORT_TRIANGLES.toLocaleString()} can be imported`, 6000);
+      return;
+    }
+    const check = meshManifold(this.kernel, mesh);
+    if (!check) {
+      this.toast('That model is not a closed solid (it has gaps or loose faces), so it cannot be imported', 6000);
+      return;
+    }
+    check.delete();
+    const { id, asset } = encodeAsset(f.name.replace(/\.stl$/i, ''), mesh);
+    const r = this.vp.canvas.getBoundingClientRect();
+    const at = this.floorPoint([r.width / 2, r.height / 2]) ?? [0, 0, 0];
+    const g = this.settings.value.grid;
+    const obj: ShapeObj = {
+      ...makeShape('mesh', [snap(at[0], g), snap(at[1], g), 0], nextColor(this.levelObjs.value)),
+      name: asset.name,
+      asset: id,
+      params: { w: clean(mesh.size[0], 3), d: clean(mesh.size[1], 3), h: clean(mesh.size[2], 3) },
+    };
+    this.stopInteraction();
+    const base = this.doc.value;
+    const next = this.levelEdit(base, (objs) => [...objs, obj]);
+    this.commit({ ...next, assets: { ...base.assets, [id]: asset } });
+    this.select([obj.id]);
+    this.toast(`Imported ${asset.name} (${mesh.size.map((v) => clean(v, 1)).join(' × ')} mm)`);
+  }
+
+  /**
    * What an export contains: the selected objects at the top level, or
    * else every visible solid in the scene.
    */
@@ -993,6 +1049,7 @@ export class App {
 
   private exportParts(merge: boolean) {
     if (!this.kernel) return [];
+    registerAssets(this.doc.value.assets);
     const only = this.exportsSelection ? this.selection.value : undefined;
     return levelMeshes(this.kernel, this.doc.value.objects, only, merge);
   }

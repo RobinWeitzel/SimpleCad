@@ -5,6 +5,7 @@ import type { Doc, Obj, ShapeKind, ShapeObj } from './types';
 import { SHAPES, defaultParams } from './shapes';
 import * as THREE from 'three';
 import type { GroupObj } from './types';
+import type { StoredAsset } from '../geom/assets';
 import { boxOf, objMatrix, withMatrix, worldBox, clean, type Axis } from '../geom/transform';
 
 let counter = 0;
@@ -177,4 +178,25 @@ export function alignObjs(objs: Obj[], ids: string[], axis: Axis, at: AlignAt): 
     pos[i] = clean(pos[i] + d);
     return { ...o, pos };
   });
+}
+
+/** The assets (imported meshes) that some object, at any depth, still uses. */
+export function pruneAssets(objects: Obj[], assets: Record<string, StoredAsset> | undefined): Record<string, StoredAsset> {
+  const used = new Set<string>();
+  const walk = (list: Obj[]) => {
+    for (const o of list) {
+      if (o.kind === 'group') walk(o.children);
+      else if (o.kind === 'mesh' && o.asset) used.add(o.asset);
+    }
+  };
+  walk(objects);
+  return Object.fromEntries(Object.entries(assets ?? {}).filter(([id]) => used.has(id)));
+}
+
+/** A document without assets no object uses (for saving). */
+export function withoutUnusedAssets(doc: Doc): Doc {
+  if (!doc.assets) return doc;
+  const assets = pruneAssets(doc.objects, doc.assets);
+  const { assets: _, ...rest } = doc;
+  return Object.keys(assets).length ? { ...rest, assets } : rest;
 }
