@@ -2,11 +2,11 @@
 // new document that shares unchanged objects with the old one.
 import type { Vec3 } from '../geom/vec';
 import type { Doc, Obj, ShapeKind, ShapeObj } from './types';
-import { defaultParams } from './shapes';
+import { SHAPES, defaultParams } from './shapes';
 import * as THREE from 'three';
 import type { GroupObj } from './types';
+import type { StoredAsset } from '../geom/assets';
 import { boxOf, objMatrix, withMatrix, worldBox, clean, type Axis } from '../geom/transform';
-
 
 let counter = 0;
 export function newId(): string {
@@ -17,12 +17,13 @@ export function newId(): string {
 /** Pleasant, distinct colours handed out in turn to new objects. */
 export const PALETTE = ['#4f86f7', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#84cc16'];
 
-export function nextColor(doc: Doc): string {
-  return PALETTE[doc.objects.length % PALETTE.length];
+/** Colour for a new object among `objs` (the level it is added to). */
+export function nextColor(objs: Obj[]): string {
+  return PALETTE[objs.length % PALETTE.length];
 }
 
 export function makeShape(kind: ShapeKind, pos: Vec3, color: string): ShapeObj {
-  return { id: newId(), kind, params: defaultParams(kind), pos, rot: [0, 0, 0], mode: 'solid', color };
+  return { id: newId(), kind, params: defaultParams(kind), pos, rot: [0, 0, 0], mode: SHAPES[kind].hole ? 'hole' : 'solid', color };
 }
 
 export function findObj(doc: Doc, id: string): Obj | undefined {
@@ -58,7 +59,8 @@ export function paint(o: Obj, color: string): Obj {
   return o.kind === 'group' ? { ...o, color, children: o.children.map((c) => paint(c, color)) } : { ...o, color };
 }
 
-function reId(o: Obj): Obj {
+/** A deep copy with fresh ids throughout. */
+export function reId(o: Obj): Obj {
   return o.kind === 'group' ? { ...o, id: newId(), children: o.children.map(reId) } : { ...o, id: newId() };
 }
 
@@ -67,13 +69,12 @@ function reId(o: Obj): Obj {
 // A "path" is the list of group ids from the top level down to the group
 // being edited; [] is the top level. Ops below work on one level's list.
 
-
 /** The objects at a level, or null if the path no longer exists. */
 export function levelObjects(doc: Doc, path: string[]): Obj[] | null {
   let objs = doc.objects;
   for (const id of path) {
     const g = objs.find((o) => o.id === id);
-    if (!g || g.kind !== 'group') return null;
+    if (g?.kind !== 'group') return null;
     objs = g.children;
   }
   return objs;
@@ -102,7 +103,7 @@ export function levelMatrix(doc: Doc, path: string[]): THREE.Matrix4 {
   let objs = doc.objects;
   for (const id of path) {
     const g = objs.find((o) => o.id === id);
-    if (!g || g.kind !== 'group') break;
+    if (g?.kind !== 'group') break;
     m.multiply(objMatrix(g));
     objs = g.children;
   }
@@ -131,7 +132,12 @@ export function groupObjs(objs: Obj[], ids: string[]): { objs: Obj[]; id: string
   const pos: Vec3 = [clean(c.x), clean(c.y), clean(box.min.z)];
   const firstSolid = members.find((m) => m.mode === 'solid') ?? members[0];
   const group: GroupObj = {
-    id: newId(), kind: 'group', pos, rot: [0, 0, 0], mode: 'solid', color: firstSolid.color,
+    id: newId(),
+    kind: 'group',
+    pos,
+    rot: [0, 0, 0],
+    mode: 'solid',
+    color: firstSolid.color,
     children: members.map((m) => ({ ...m, pos: [clean(m.pos[0] - pos[0]), clean(m.pos[1] - pos[1]), clean(m.pos[2] - pos[2])] })),
   };
   const at = objs.findIndex((o) => set.has(o.id));
@@ -144,10 +150,12 @@ export function groupObjs(objs: Obj[], ids: string[]): { objs: Obj[]; id: string
 export function ungroupObjs(objs: Obj[], id: string): { objs: Obj[]; ids: string[] } | null {
   const i = objs.findIndex((o) => o.id === id);
   const g = objs[i];
-  if (!g || g.kind !== 'group') return null;
+  if (g?.kind !== 'group') return null;
   const gm = objMatrix(g);
   // A hole group turns all its parts into holes.
-  const children = g.children.map((c) => withMatrix(g.mode === 'hole' ? { ...c, mode: 'hole' as const } : c, gm.clone().multiply(objMatrix(c))));
+  const children = g.children.map((c) =>
+    withMatrix(g.mode === 'hole' ? { ...c, mode: 'hole' as const } : c, gm.clone().multiply(objMatrix(c))),
+  );
   const out = [...objs];
   out.splice(i, 1, ...children);
   return { objs: out, ids: children.map((c) => c.id) };
@@ -170,4 +178,25 @@ export function alignObjs(objs: Obj[], ids: string[], axis: Axis, at: AlignAt): 
     pos[i] = clean(pos[i] + d);
     return { ...o, pos };
   });
+}
+
+/** The assets (imported meshes) that some object, at any depth, still uses. */
+export function pruneAssets(objects: Obj[], assets: Record<string, StoredAsset> | undefined): Record<string, StoredAsset> {
+  const used = new Set<string>();
+  const walk = (list: Obj[]) => {
+    for (const o of list) {
+      if (o.kind === 'group') walk(o.children);
+      else if (o.kind === 'mesh' && o.asset) used.add(o.asset);
+    }
+  };
+  walk(objects);
+  return Object.fromEntries(Object.entries(assets ?? {}).filter(([id]) => used.has(id)));
+}
+
+/** A document without assets no object uses (for saving). */
+export function withoutUnusedAssets(doc: Doc): Doc {
+  if (!doc.assets) return doc;
+  const assets = pruneAssets(doc.objects, doc.assets);
+  const { assets: _, ...rest } = doc;
+  return Object.keys(assets).length ? { ...rest, assets } : rest;
 }

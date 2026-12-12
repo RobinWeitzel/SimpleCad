@@ -4,8 +4,28 @@ import type { PenEvent, Tool } from './tool';
 import { localBox, objMatrix } from '../geom/transform';
 import { snap } from '../geom/snap';
 import { fmt } from '../ui/expr';
+import { isKept } from '../geom/section';
 
 const SNAP_PX = 16;
+
+/** Distinct vertices of a geometry, in its own frame (cached). */
+const corners = new WeakMap<THREE.BufferGeometry, THREE.Vector3[]>();
+function distinctPoints(g: THREE.BufferGeometry): THREE.Vector3[] {
+  let pts = corners.get(g);
+  if (pts) return pts;
+  pts = [];
+  const pos = g.getAttribute('position');
+  const seen = new Set<string>();
+  for (let i = 0; i < pos.count; i++) {
+    const v = new THREE.Vector3().fromBufferAttribute(pos, i);
+    const key = `${Math.round(v.x * 1e3)},${Math.round(v.y * 1e3)},${Math.round(v.z * 1e3)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    pts.push(v);
+  }
+  corners.set(g, pts);
+  return pts;
+}
 
 /**
  * Tap two points to measure the distance between them. Points snap to
@@ -21,26 +41,31 @@ export class MeasureTool implements Tool {
   private svgLine: SVGLineElement;
   private dots: HTMLDivElement[];
   private label: HTMLDivElement;
-  private alive = true;
+  private stopFrame: () => void;
 
   constructor(private app: App) {
     const layer = document.createElement('div');
     layer.className = 'measure';
-    layer.innerHTML = '<svg><line/></svg><div class="mdot"></div><div class="mdot"></div><div class="mdot hover"></div><div class="mlabel"></div>';
+    layer.innerHTML =
+      '<svg><line/></svg><div class="mdot"></div><div class="mdot"></div><div class="mdot hover"></div><div class="mlabel"></div>';
     app.vp.container.appendChild(layer);
     this.layer = layer;
     this.svgLine = layer.querySelector('line')!;
     this.dots = [...layer.querySelectorAll<HTMLDivElement>('.mdot')];
     this.label = layer.querySelector('.mlabel')!;
-    app.vp.onFrame(() => this.alive && this.layout());
+    this.stopFrame = app.vp.onFrame(() => this.layout());
     app.hint.value = 'Tap the first point';
   }
 
-  /** Snap candidates of one object: its vertices and its centres. */
+  /**
+   * Snap candidates of one object: the corners on its edges (not every
+   * facet of a curved surface) and its centres.
+   */
   private candidates(mesh: THREE.Object3D, out: THREE.Vector3[]) {
-    const pos = (mesh as THREE.Mesh).geometry.getAttribute('position');
+    const edges = mesh.userData.edges as THREE.LineSegments | undefined;
+    const geo = edges?.geometry ?? (mesh as THREE.Mesh).geometry;
     const mw = mesh.matrixWorld;
-    for (let i = 0; i < pos.count; i++) out.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(mw));
+    for (const v of distinctPoints(geo)) out.push(v.clone().applyMatrix4(mw));
     const o = this.app.levelObjs.value.find((x) => x.id === mesh.userData.id);
     if (o) {
       const b = localBox(o);
@@ -50,15 +75,30 @@ export class MeasureTool implements Tool {
     }
   }
 
+  /** Could any of an object's snap points be within the snap radius of a pixel? */
+  private near(mesh: THREE.Object3D, px: [number, number]): boolean {
+    const s = (mesh as THREE.Mesh).geometry.boundingSphere;
+    if (!s) return true;
+    const c = s.center.clone().applyMatrix4(mesh.matrixWorld);
+    const p = this.app.vp.project(c);
+    if (!p) return false;
+    // A little extra: box centres can lie just outside the bounding sphere.
+    return Math.hypot(p[0] - px[0], p[1] - px[1]) <= (s.radius * 1.2) / this.app.vp.pixelSize(c) + SNAP_PX;
+  }
+
   /** Nearest candidate on screen within the snap radius. */
   private nearest(cands: THREE.Vector3[], px: [number, number]): THREE.Vector3 | null {
     let best: THREE.Vector3 | null = null;
     let bestD = SNAP_PX;
     for (const c of cands) {
+      if (!isKept(this.app.vp.clipPlane, c)) continue; // cut away by the section
       const s = this.app.vp.project(c);
       if (!s) continue;
       const d = Math.hypot(s[0] - px[0], s[1] - px[1]);
-      if (d < bestD) { bestD = d; best = c; }
+      if (d < bestD) {
+        bestD = d;
+        best = c;
+      }
     }
     return best;
   }
@@ -76,7 +116,7 @@ export class MeasureTool implements Tool {
     }
     // Missed every object: still snap to a corner or centre close by
     // (e.g. a rounded-off corner), else use the floor.
-    for (const m of meshes) this.candidates(m, cands);
+    for (const m of meshes) if (this.near(m, px)) this.candidates(m, cands);
     const near = this.nearest(cands, px);
     if (near) return near;
     const f = vp.ray(px).intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3());
@@ -86,8 +126,12 @@ export class MeasureTool implements Tool {
   }
 
   down(): void {}
-  move(e: PenEvent): void { this.cursor = this.point(e.px); }
-  hover(e: PenEvent): void { this.cursor = this.point(e.px); }
+  move(e: PenEvent): void {
+    this.cursor = this.point(e.px);
+  }
+  hover(e: PenEvent): void {
+    this.cursor = this.point(e.px);
+  }
 
   up(e: PenEvent): void {
     const p = this.point(e.px);
@@ -103,7 +147,7 @@ export class MeasureTool implements Tool {
   }
 
   cancel(): void {
-    this.alive = false;
+    this.stopFrame();
     this.layer.remove();
     this.app.hint.value = '';
   }

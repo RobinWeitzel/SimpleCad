@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createGrid } from './grid';
-import { ViewName, fitDistance, viewPosition } from '../geom/views';
+import { type ViewName, clipPlanes, fitDistance, viewPosition } from '../geom/views';
 import type { Vec3 } from '../geom/vec';
+import { isKept } from '../geom/section';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -31,12 +32,15 @@ export class Viewport {
   private ro: ResizeObserver;
   readonly grid: THREE.Group;
   private raycaster = new THREE.Raycaster();
+  /** Section plane (world): what is cut away is neither drawn nor picked. */
+  clipPlane: THREE.Plane | null = null;
   private frameCbs: (() => void)[] = [];
 
   constructor(readonly container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setClearColor(0xf4f5f7);
+    this.renderer.localClippingEnabled = true;
     const canvas = this.renderer.domElement;
     canvas.style.touchAction = 'none';
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -80,7 +84,8 @@ export class Viewport {
   snapshot(scale = 2): Promise<Blob> {
     const r = this.renderer;
     const ratio = r.getPixelRatio();
-    const w = this.container.clientWidth, h = this.container.clientHeight;
+    const w = this.container.clientWidth,
+      h = this.container.clientHeight;
     this.grid.visible = false;
     r.setClearColor(0xffffff);
     r.setPixelRatio(scale);
@@ -88,7 +93,8 @@ export class Viewport {
     r.render(this.scene, this.view);
     // toBlob must run before the next frame clears the drawing buffer.
     const done = new Promise<Blob>((resolve, reject) =>
-      this.canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('snapshot failed'))), 'image/png'));
+      this.canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('snapshot failed'))), 'image/png'),
+    );
     this.grid.visible = true;
     r.setClearColor(0xf4f5f7);
     r.setPixelRatio(ratio);
@@ -96,9 +102,32 @@ export class Viewport {
     return done;
   }
 
-  /** Run a callback every frame, after the camera has moved. */
-  onFrame(cb: () => void): void {
+  /** Run a callback every frame, after the camera has moved. Returns a function that stops it. */
+  onFrame(cb: () => void): () => void {
     this.frameCbs.push(cb);
+    return () => {
+      const i = this.frameCbs.indexOf(cb);
+      if (i >= 0) this.frameCbs.splice(i, 1);
+    };
+  }
+
+  /** Where the camera is now, to put it back later. */
+  cameraState(): { pos: THREE.Vector3; target: THREE.Vector3 } {
+    return { pos: this.camera.position.clone(), target: this.controls.target.clone() };
+  }
+
+  /** Put the camera back, dropping any animation or orbit inertia. */
+  restoreCamera(s: { pos: THREE.Vector3; target: THREE.Vector3 }): void {
+    this.anim = null;
+    const damping = this.controls.enableDamping;
+    // An update without damping uses up the remaining inertia...
+    this.controls.enableDamping = false;
+    this.controls.update();
+    // ...so the camera stays where it is put.
+    this.camera.position.copy(s.pos);
+    this.controls.target.copy(s.target);
+    this.controls.update();
+    this.controls.enableDamping = damping;
   }
 
   /** World point → canvas-local CSS pixels; null if behind the camera. */
@@ -167,7 +196,7 @@ export class Viewport {
   /** Objects hit by the ray through a pixel, nearest first. */
   raycast(px: [number, number], objects: THREE.Object3D[]): THREE.Intersection[] {
     this.ray(px);
-    return this.raycaster.intersectObjects(objects, false);
+    return this.raycaster.intersectObjects(objects, false).filter((h) => isKept(this.clipPlane, h.point));
   }
 
   /** Move the camera to a named view around the current target. */
@@ -218,6 +247,18 @@ export class Viewport {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Keep near/far in proportion to the zoom (see clipPlanes). */
+  private updateClipping() {
+    const c = this.camera;
+    const { near, far } = clipPlanes(c.position.distanceTo(this.controls.target));
+    // Only when it changes noticeably: updating the projection is cheap, but not free.
+    if (Math.abs(near - c.near) > c.near * 0.02 || far !== c.far) {
+      c.near = near;
+      c.far = far;
+      c.updateProjectionMatrix();
+    }
+  }
+
   private tick(now: number) {
     if (this.anim) {
       const a = this.anim;
@@ -228,6 +269,7 @@ export class Viewport {
       if (k >= 1) this.anim = null;
     }
     this.controls.update();
+    this.updateClipping();
     if (this.orthographic) this.syncOrtho();
     for (const cb of this.frameCbs) cb();
     this.renderer.render(this.scene, this.view);

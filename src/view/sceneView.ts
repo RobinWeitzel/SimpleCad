@@ -3,17 +3,29 @@ import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Kernel } from '../geom/kernel';
 import { MeshCache, geometryKey, overlappingHoles as overlapping, type ColoredMesh } from '../geom/evaluate';
 import { levelMatrix, levelObjects } from '../model/doc';
+import { registerAssets } from '../geom/assets';
 import type { Doc, Obj } from '../model/types';
 
 const CREASE = (30 * Math.PI) / 180;
+/**
+ * While a drag is in progress, holes are re-cut at most this often: a cut
+ * can take tens of milliseconds, too slow for every frame on a tablet.
+ */
+export const LIVE_CUT_MS = 100;
 const DEG = Math.PI / 180;
 
-interface Geo { mesh: THREE.BufferGeometry; edges: THREE.BufferGeometry; users: number }
+interface Geo {
+  mesh: THREE.BufferGeometry;
+  edges: THREE.BufferGeometry;
+  users: number;
+}
 
 interface Node {
   obj: Obj;
   root: THREE.Group;
   mesh: THREE.Mesh;
+  /** Back faces in flat colour, shown with a section so cut solids look filled. */
+  cap: THREE.Mesh;
   edges: THREE.LineSegments;
   key: string;
 }
@@ -44,6 +56,8 @@ export class SceneView {
   private holeEdgeMat = new THREE.LineBasicMaterial({ color: 0x6b7280, transparent: true, opacity: 0.7 });
   private ghostMat = new THREE.MeshStandardMaterial({ color: 0xc7ccd4, transparent: true, opacity: 0.35, depthWrite: false });
   private ghostEdgeMat = new THREE.LineBasicMaterial({ color: 0x9aa3b0, transparent: true, opacity: 0.4 });
+  private capMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, color: 0xc8c8c8 });
+  private clip: THREE.Plane | null = null;
 
   constructor(private kernel: Kernel) {
     this.root.name = 'objects';
@@ -51,18 +65,44 @@ export class SceneView {
     this.root.add(this.context, this.level);
   }
 
-  sync(doc: Doc, path: string[]): void {
+  /** Latest sync arguments, for the deferred re-cut. */
+  private last: { doc: Doc; path: string[] } | null = null;
+  private recutTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /**
+   * Bring the view up to date. With `live` (during a drag), objects whose
+   * holes moved keep showing their previous cut, and the cut is redone at
+   * most every LIVE_CUT_MS, and right away by the next non-live sync.
+   */
+  sync(doc: Doc, path: string[], live = false): void {
+    registerAssets(doc.assets);
+    this.last = { doc, path };
+    if (!live && this.recutTimer !== null) {
+      clearTimeout(this.recutTimer);
+      this.recutTimer = null;
+    }
+    let deferred = false;
     const objs = levelObjects(doc, path) ?? [];
     this.level.matrix.copy(levelMatrix(doc, path));
     this.level.matrixWorldNeedsUpdate = true;
-    this.showHoles = doc.settings.showHoles;
 
     const seen = new Set<string>();
     const holes = objs.filter((o) => o.mode === 'hole' && !o.hidden);
     for (const o of objs) {
+      const cutters = o.mode === 'solid' ? safe(() => overlapping(o, holes), []) : [];
+      const shown = this.nodes.get(o.id);
+      if (live && shown && cutters.length && shown.obj.mode === o.mode && !safe(() => this.cache.has(this.cache.key(o, cutters)), true)) {
+        // Keep the old cut (moving with the object) until the re-cut.
+        seen.add(o.id);
+        shown.obj = o;
+        this.applyTransform(shown, o);
+        deferred = true;
+        continue;
+      }
+      const built = safe(() => this.cache.get(this.kernel, o, cutters), null, o);
+      if (!built) continue; // not drawn (and its old node removed below)
       seen.add(o.id);
-      const cutters = o.mode === 'solid' ? overlapping(o, holes) : [];
-      const { key, mesh } = this.cache.get(this.kernel, o, cutters);
+      const { key, mesh } = built;
       const n = this.nodes.get(o.id);
       if (!n) this.create(o, key, mesh);
       else if (n.obj !== o || n.key !== key) this.update(n, o, key, mesh);
@@ -76,6 +116,24 @@ export class SceneView {
       }
     }
     this.syncContext(doc, path);
+    this.restyle();
+    if (deferred && this.recutTimer === null) {
+      this.recutTimer = setTimeout(() => {
+        this.recutTimer = null;
+        if (this.last) this.sync(this.last.doc, this.last.path, false);
+      }, LIVE_CUT_MS);
+    }
+  }
+
+  /** Whether a re-cut is waiting (for tests). */
+  get recutPending(): boolean {
+    return this.recutTimer !== null;
+  }
+
+  /** Show holes as ghosts even when not selected or hovered. */
+  setShowHoles(show: boolean): void {
+    if (show === this.showHoles) return;
+    this.showHoles = show;
     this.restyle();
   }
 
@@ -118,15 +176,45 @@ export class SceneView {
 
   // ── Nodes ────────────────────────────────────────────────
 
+  /** Cut the scene with a plane (null: no section). */
+  setSection(plane: THREE.Plane | null): void {
+    const changed = !!plane !== !!this.clip;
+    this.clip = plane;
+    if (changed) {
+      const planes = plane ? [plane] : null;
+      const mats: THREE.Material[] = [this.edgeMat, this.edgeSelMat, this.holeEdgeMat, this.ghostMat, this.ghostEdgeMat, this.capMat];
+      for (const n of this.nodes.values()) mats.push(n.mesh.material as THREE.Material);
+      for (const m of mats) {
+        m.clippingPlanes = planes;
+        m.needsUpdate = true;
+      }
+    }
+    this.restyle();
+  }
+
   private material(o: Obj): THREE.MeshStandardMaterial {
+    const m = this.makeMaterial(o);
+    m.clippingPlanes = this.clip ? [this.clip] : null;
+    return m;
+  }
+
+  private makeMaterial(o: Obj): THREE.MeshStandardMaterial {
     if (o.mode === 'hole') {
       return new THREE.MeshStandardMaterial({
-        color: 0x9ca3af, transparent: true, opacity: 0.28, depthWrite: false, roughness: 0.9,
+        color: 0x9ca3af,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+        roughness: 0.9,
       });
     }
     return new THREE.MeshStandardMaterial({
-      vertexColors: true, roughness: 0.65, metalness: 0.05,
-      polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+      vertexColors: true,
+      roughness: 0.65,
+      metalness: 0.05,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
     });
   }
 
@@ -138,9 +226,12 @@ export class SceneView {
     m.userData.mode = o.mode;
     const edges = new THREE.LineSegments(g.edges, this.edgeMat);
     edges.raycast = () => {};
-    root.add(m, edges);
+    m.userData.edges = edges; // for snapping to corners
+    const cap = new THREE.Mesh(g.mesh, this.capMat);
+    cap.raycast = () => {};
+    root.add(m, edges, cap);
     this.level.add(root);
-    const n: Node = { obj: o, root, mesh: m, edges, key };
+    const n: Node = { obj: o, root, mesh: m, cap, edges, key };
     this.nodes.set(o.id, n);
     this.applyTransform(n, o);
   }
@@ -150,6 +241,7 @@ export class SceneView {
       const g = this.acquire(key, mesh);
       this.release(n.key);
       n.mesh.geometry = g.mesh;
+      n.cap.geometry = g.mesh;
       n.edges.geometry = g.edges;
       n.key = key;
     }
@@ -172,7 +264,7 @@ export class SceneView {
 
   private syncContext(doc: Doc, path: string[]) {
     // Rebuild only when the outside actually changed.
-    const key = path.length ? path.join('/') + '#' + outsideKey(doc, path) : '';
+    const key = path.length ? `${path.join('/')}#${outsideKey(doc, path)}` : '';
     if (key === this.contextKey) return;
     this.contextKey = key;
     for (const c of [...this.context.children]) {
@@ -185,7 +277,9 @@ export class SceneView {
       const holes = objs.filter((o) => o.mode === 'hole' && !o.hidden && o.id !== path[d]);
       for (const o of objs) {
         if (o.id === path[d] || o.hidden || o.mode === 'hole') continue;
-        const { key: k, mesh } = this.cache.get(this.kernel, o, overlapping(o, holes));
+        const built = safe(() => this.cache.get(this.kernel, o, overlapping(o, holes)), null, o);
+        if (!built) continue;
+        const { key: k, mesh } = built;
         const g = this.acquire(k, mesh);
         const root = new THREE.Group();
         root.userData.key = k;
@@ -235,6 +329,7 @@ export class SceneView {
       n.edges.material = sel ? this.edgeSelMat : hole ? this.holeEdgeMat : this.edgeMat;
       n.mesh.visible = !hole || (!this.clean && (this.showHoles || sel));
       n.edges.visible = n.mesh.visible;
+      n.cap.visible = !!this.clip && !hole;
       const m = n.mesh.material as THREE.MeshStandardMaterial;
       if (hole) {
         m.opacity = sel ? 0.45 : id === this.hover ? 0.38 : 0.28;
@@ -248,12 +343,25 @@ export class SceneView {
   }
 }
 
+/**
+ * Run `fn`, returning `fallback` if it throws: one object that can't be
+ * built must never stop the rest of the scene from drawing.
+ */
+function safe<T>(fn: () => T, fallback: T, o?: Obj): T {
+  try {
+    return fn();
+  } catch (err) {
+    console.error('could not build object', o?.id, err);
+    return fallback;
+  }
+}
+
 /** Identity of everything outside the edited group, for change detection. */
 function outsideKey(doc: Doc, path: string[]): string {
   const parts: string[] = [];
   for (let d = 0; d < path.length; d++) {
     const objs = levelObjects(doc, path.slice(0, d)) ?? [];
-    for (const o of objs) parts.push(o.id === path[d] ? `[${o.pos}|${o.rot}]` : o.hidden ? '' : geometryKey(o));
+    for (const o of objs) parts.push(o.id === path[d] ? `[${o.pos}|${o.rot}]` : o.hidden ? '' : safe(() => geometryKey(o), `!${o.id}`));
   }
   return parts.join(';');
 }

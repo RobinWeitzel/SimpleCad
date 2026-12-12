@@ -14,13 +14,26 @@ export function toSTL(meshes: Mesh[]): ArrayBuffer {
   for (const m of meshes) {
     const p = m.positions;
     for (let t = 0; t < m.indices.length; t += 3) {
-      const a = m.indices[t] * 3, b = m.indices[t + 1] * 3, c = m.indices[t + 2] * 3;
-      const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2];
-      const vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
-      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const a = m.indices[t] * 3,
+        b = m.indices[t + 1] * 3,
+        c = m.indices[t + 2] * 3;
+      const ux = p[b] - p[a],
+        uy = p[b + 1] - p[a + 1],
+        uz = p[b + 2] - p[a + 2];
+      const vx = p[c] - p[a],
+        vy = p[c + 1] - p[a + 1],
+        vz = p[c + 2] - p[a + 2];
+      let nx = uy * vz - uz * vy,
+        ny = uz * vx - ux * vz,
+        nz = ux * vy - uy * vx;
       const l = Math.hypot(nx, ny, nz) || 1;
-      nx /= l; ny /= l; nz /= l;
-      for (const v of [nx, ny, nz]) { dv.setFloat32(off, v, true); off += 4; }
+      nx /= l;
+      ny /= l;
+      nz /= l;
+      for (const v of [nx, ny, nz]) {
+        dv.setFloat32(off, v, true);
+        off += 4;
+      }
       for (const i of [a, b, c]) {
         dv.setFloat32(off, p[i], true);
         dv.setFloat32(off + 4, p[i + 1], true);
@@ -33,7 +46,11 @@ export function toSTL(meshes: Mesh[]): ArrayBuffer {
   return buf;
 }
 
-export interface Part { name: string; color: string; mesh: Mesh }
+export interface Part {
+  name: string;
+  color: string;
+  mesh: Mesh;
+}
 
 const esc = (s: string) => s.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const num = (v: number) => String(Math.round(v * 1e5) / 1e5);
@@ -61,17 +78,22 @@ export function to3MF(parts: Part[]): Uint8Array {
     out.push('</triangles></mesh></object>');
   });
   out.push('</resources><build>');
-  parts.forEach((_, i) => out.push(`<item objectid="${i + 2}"/>`));
+  for (let i = 0; i < parts.length; i++) out.push(`<item objectid="${i + 2}"/>`);
   out.push('</build></model>');
 
-  return zipSync({
-    '[Content_Types].xml': strToU8(
-      '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
-      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
-      '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>'),
-    '_rels/.rels': strToU8(
-      '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-      '<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'),
-    '3D/3dmodel.model': strToU8(out.join('\n')),
-  }, { level: 6 });
+  return zipSync(
+    {
+      '[Content_Types].xml': strToU8(
+        '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>',
+      ),
+      '_rels/.rels': strToU8(
+        '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>',
+      ),
+      '3D/3dmodel.model': strToU8(out.join('\n')),
+    },
+    { level: 6 },
+  );
 }

@@ -14,9 +14,11 @@ function volume(pos: Float32Array, idx: Uint32Array) {
   let v = 0;
   for (let t = 0; t < idx.length; t += 3) {
     const [a, b, c] = [idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3];
-    v += (pos[a] * (pos[b + 1] * pos[c + 2] - pos[b + 2] * pos[c + 1])
-      - pos[a + 1] * (pos[b] * pos[c + 2] - pos[b + 2] * pos[c])
-      + pos[a + 2] * (pos[b] * pos[c + 1] - pos[b + 1] * pos[c])) / 6;
+    v +=
+      (pos[a] * (pos[b + 1] * pos[c + 2] - pos[b + 2] * pos[c + 1]) -
+        pos[a + 1] * (pos[b] * pos[c + 2] - pos[b + 2] * pos[c]) +
+        pos[a + 2] * (pos[b] * pos[c + 1] - pos[b + 1] * pos[c])) /
+      6;
   }
   return v;
 }
@@ -34,7 +36,8 @@ describe('export', () => {
 
   it('exports only the selection, and merges when asked', async () => {
     const k = await loadKernel();
-    const a = box(0), b = box(10);
+    const a = box(0),
+      b = box(10);
     expect(levelMeshes(k, [a, b], [b.id])).toHaveLength(1);
     const merged = levelMeshes(k, [a, b], undefined, true);
     expect(merged).toHaveLength(1);

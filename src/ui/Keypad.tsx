@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useRef } from 'preact/hooks';
 import { Delete } from 'lucide-preact';
 import type { App } from '../app';
-import { evaluate, fmt } from './expr';
+import { evaluate, fmt, rangeError } from './expr';
 
 const KEYS = ['7', '8', '9', '+', '4', '5', '6', '−', '1', '2', '3', '×', '0', '.', '±', '÷'];
 
@@ -15,19 +15,26 @@ export function Keypad({ app }: { app: App }) {
   const st = useRef({ req: null as typeof req, text: '', fresh: true });
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   if (st.current.req !== req) st.current = { req, text: req ? fmt(req.value) : '', fresh: true };
-  const set = (text: string) => { st.current.text = text; st.current.fresh = false; rerender(0); };
+  const set = (text: string) => {
+    st.current.text = text;
+    st.current.fresh = false;
+    rerender(0);
+  };
 
   const { text, fresh } = st.current;
   const value = evaluate(text);
-  const close = () => { app.keypad.value = null; };
+  const error = req && value !== null ? rangeError(req, value) : null;
+  const close = () => {
+    app.keypad.value = null;
+  };
   const ok = () => {
     const v = evaluate(st.current.text);
-    if (!req || v === null) return;
+    if (!req || v === null || rangeError(req, v)) return;
     if (req.onOk(v) !== false) close();
   };
   const press = (k: string) => {
     const t = st.current.text;
-    if (k === '±') return set(t.startsWith('-') ? t.slice(1) : '-' + t);
+    if (k === '±') return set(t.startsWith('-') ? t.slice(1) : `-${t}`);
     // The first digit (or a minus) replaces the shown value; other
     // operators continue it, so "+5" adds to the current value.
     if (st.current.fresh) return set(k === '−' ? '-' : '+×÷'.includes(k) ? t + k : k);
@@ -55,21 +62,39 @@ export function Keypad({ app }: { app: App }) {
 
   if (!req) return null;
   return (
-    <div class="modal-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
+    <div
+      class="modal-backdrop"
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
       <div class="keypad" role="dialog" aria-label={req.title}>
         <h3>{req.title}</h3>
-        <div class={'display' + (value === null ? ' invalid' : '') + (fresh ? ' fresh' : '')}>
+        <div class={`display${value === null || error ? ' invalid' : ''}${fresh ? ' fresh' : ''}`}>
           <span class="text">{text || '0'}</span>
           <small>{req.unit}</small>
           {value !== null && /[+−×÷]/.test(text.slice(1)) && <span class="result">= {fmt(value)}</span>}
         </div>
+        {error && (
+          <div class="keypad-error" role="alert">
+            {error}
+          </div>
+        )}
         <div class="keys">
           {KEYS.map((k) => (
-            <button key={k} class={'+−×÷'.includes(k) ? 'op' : ''} onClick={() => press(k)}>{k}</button>
+            <button key={k} class={'+−×÷'.includes(k) ? 'op' : ''} onClick={() => press(k)}>
+              {k}
+            </button>
           ))}
-          <button class="cancel" onClick={close}>Cancel</button>
-          <button aria-label="Backspace" onClick={back}><Delete size={20} /></button>
-          <button class="ok" disabled={value === null} onClick={ok}>OK</button>
+          <button class="cancel" onClick={close}>
+            Cancel
+          </button>
+          <button aria-label="Backspace" onClick={back}>
+            <Delete size={20} />
+          </button>
+          <button class="ok" disabled={value === null || !!error} onClick={ok}>
+            OK
+          </button>
         </div>
       </div>
     </div>

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import type { Vec3 } from './vec';
 import type { GroupObj, Obj, ShapeObj } from '../model/types';
-import { SHAPES, normalizeParams, shapeSize } from '../model/shapes';
+import { SHAPES, normalizeParams, shapeBottom, shapeSize } from '../model/shapes';
 
 const DEG = Math.PI / 180;
 export type Axis = 'x' | 'y' | 'z';
@@ -47,7 +47,8 @@ export function localBox(o: Obj): THREE.Box3 {
     return box;
   }
   const [x, y, z] = extents(o);
-  return new THREE.Box3(new THREE.Vector3(-x / 2, -y / 2, 0), new THREE.Vector3(x / 2, y / 2, z));
+  const z0 = shapeBottom(o.kind, o.params);
+  return new THREE.Box3(new THREE.Vector3(-x / 2, -y / 2, z0), new THREE.Vector3(x / 2, y / 2, z0 + z));
 }
 
 /**
@@ -95,6 +96,11 @@ export function mirrorObj(o: Obj, axis: Axis, c?: THREE.Vector3): Obj {
   const center = c ?? worldBox(o).getCenter(new THREE.Vector3());
   const m = reflection(axis, center).multiply(objMatrix(o)).multiply(FLIP_X);
   const out = withMatrix(o, m);
+  if (o.kind === 'mesh') {
+    // Not symmetric like the built-in shapes: mirror the mesh itself too.
+    const { flip: _, ...rest } = out as ShapeObj;
+    return o.flip ? rest : { ...rest, flip: true };
+  }
   if (o.kind !== 'group') return out;
   return { ...(out as GroupObj), children: o.children.map((ch) => mirrorObj(ch, 'x', new THREE.Vector3())) };
 }
@@ -104,15 +110,19 @@ export function mirrorObj(o: Obj, axis: Axis, c?: THREE.Vector3): Obj {
  * side where it is. Height is always measured up from the base.
  */
 export function resize(o: ShapeObj, axis: Axis, side: 1 | -1, size: number): ShapeObj {
-  const key = SHAPES[o.kind].axes[axis];
-  const def = SHAPES[o.kind].params.find((d) => d.key === key)!;
+  const shape = SHAPES[o.kind];
+  const key = shape.axes[axis];
   const p = normalizeParams(o.kind, o.params);
   const old = extents(o)[AXIS_INDEX[axis]];
-  // Scale the parameter in proportion when the extent isn't the parameter
-  // itself (e.g. a polygon's corners stick out past its across-flats).
-  const ratio = old > 0 ? p[key] / old : 1;
-  const value = clean(Math.min(def.max, Math.max(def.min, size * ratio)));
-  const params = { ...o.params, [key]: value };
+  // Scale the parameter (and any linked ones) in proportion to the extent,
+  // which isn't always the parameter itself (e.g. a polygon's corners stick
+  // out past its across-flats; a cone may be wider at the top).
+  const f = old > 0 ? size / old : 1;
+  const params = { ...o.params };
+  for (const k of [key, ...(shape.linked?.[key] ?? [])]) {
+    const def = shape.params.find((d) => d.key === k)!;
+    params[k] = clean(Math.min(def.max, Math.max(def.min, p[k] * f)));
+  }
   const next = shapeSize(o.kind, params)[AXIS_INDEX[axis]];
   const shift = new THREE.Vector3();
   if (axis !== 'z') shift.setComponent(AXIS_INDEX[axis], (side * (next - old)) / 2);
@@ -155,4 +165,25 @@ export function closestOnLine(p: THREE.Vector3, d: THREE.Vector3, ray: THREE.Ray
   const den = a * c - b * b;
   if (Math.abs(den) < 1e-9) return null; // looking along the line
   return (b * ray.direction.dot(w) - c * d.dot(w)) / den;
+}
+
+/**
+ * Vertical plane facing a view direction (its horizontal part) through a
+ * point; null when looking straight down or up.
+ */
+export function facingPlane(viewDir: THREE.Vector3, through: THREE.Vector3): THREE.Plane | null {
+  const n = new THREE.Vector3(viewDir.x, viewDir.y, 0);
+  if (n.lengthSq() < 1e-8) return null;
+  return new THREE.Plane().setFromNormalAndCoplanarPoint(n.normalize(), through);
+}
+
+/**
+ * Where a ray crosses the vertical plane through `target` facing the view,
+ * dropped to the floor (z = 0). Stands in for the floor point when the ray
+ * runs (nearly) parallel to the floor, as in front and side views.
+ */
+export function floorBelowRay(ray: THREE.Ray, viewDir: THREE.Vector3, target: THREE.Vector3): THREE.Vector3 | null {
+  const plane = facingPlane(viewDir, target);
+  const p = plane && ray.intersectPlane(plane, new THREE.Vector3());
+  return p ? p.setZ(0) : null;
 }

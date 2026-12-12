@@ -32,9 +32,12 @@ export class PlaceTool implements Tool {
   private color: string;
   private base;
 
-  constructor(private app: App, readonly kind: ShapeKind) {
+  constructor(
+    private app: App,
+    readonly kind: ShapeKind,
+  ) {
     this.base = app.doc.value;
-    this.color = nextColor(this.base);
+    this.color = nextColor(app.levelObjs.value);
     app.beginGesture();
   }
 
@@ -73,10 +76,18 @@ export class PlaceTool implements Tool {
     return true;
   }
 
-  down(e: PenEvent): void { this.showAt(e.px); }
-  move(e: PenEvent): void { this.showAt(e.px); }
-  up(e: PenEvent): void { this.commit(e.px); }
-  hover(e: PenEvent): void { this.showAt(e.px); }
+  down(e: PenEvent): void {
+    this.showAt(e.px);
+  }
+  move(e: PenEvent): void {
+    this.showAt(e.px);
+  }
+  up(e: PenEvent): void {
+    this.commit(e.px);
+  }
+  hover(e: PenEvent): void {
+    this.showAt(e.px);
+  }
 
   cancel(): void {
     this.app.cancelGesture();

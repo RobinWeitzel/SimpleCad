@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluate, fmt } from '../src/ui/expr';
+import { evaluate, fmt, rangeError } from '../src/ui/expr';
 
 describe('evaluate', () => {
   it('handles numbers and arithmetic', () => {
@@ -22,5 +22,16 @@ describe('evaluate', () => {
     expect(fmt(12.3456)).toBe('12.35');
     expect(fmt(-0.001)).toBe('0');
     expect(fmt(20)).toBe('20');
+  });
+});
+
+describe('rangeError', () => {
+  it('explains values the keypad cannot take', () => {
+    const r = { min: 0.1, max: 10000, unit: 'mm' };
+    expect(rangeError(r, 5)).toBeNull();
+    expect(rangeError(r, 0)).toBe('From 0.1 to 10000 mm');
+    expect(rangeError({ min: 3, max: 24, integer: true, unit: '' }, 4.5)).toBe('Whole numbers only');
+    expect(rangeError({ min: 0, unit: 'mm' }, -1)).toBe('At least 0 mm');
+    expect(rangeError({ unit: 'mm' }, -1e9)).toBeNull();
   });
 });
