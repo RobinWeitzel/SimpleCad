@@ -1,7 +1,10 @@
 // Handles, keypad, keyboard, measure tool and palm rejection.
 import { expect, test, type Page } from '@playwright/test';
 import type { Obj } from '../src/model/types';
-import { box, objects, open, screenOf, setObjects, view } from './helpers';
+import { box, objects, open, ready, screenOf, setObjects, view } from './helpers';
+
+/** The app's palm window (input/router.ts). */
+const PALM_FIRST_MS = 400;
 
 test.beforeEach(async ({ page }) => {
   await open(page);
@@ -81,6 +84,13 @@ test.describe('palm rejection', () => {
   const near = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]) < 0.5);
 
   test('a palm that lands just before the pen does not move the camera', async ({ page }) => {
+    // Record pointer-down times as the page sees them, before the app's own
+    // listeners (which stop the pen's event from going further).
+    await page.addInitScript(() => {
+      window.addEventListener('pointerdown', (e) => (window as unknown as { downs?: number[] }).downs?.push(e.timeStamp), true);
+    });
+    await page.reload();
+    await ready(page);
     const cdp = await page.context().newCDPSession(page);
     const touch = (type: string, x = 0, y = 0) =>
       cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
@@ -118,22 +128,41 @@ test.describe('palm rejection', () => {
     await touch('touchEnd');
     await expect.poll(async () => near(await camera(page), c0)).toBe(false);
     await settle();
+    // Stop any orbit inertia for certain (a loaded machine can stall frames,
+    // so "hasn't moved for a while" doesn't prove the camera has stopped).
+    await page.evaluate(() => {
+      const vp = window.simplecad.vp;
+      vp.restoreCamera(vp.cameraState());
+    });
 
     // Palm down and sliding (one move is enough to start an orbit), then the pen.
     const p0 = await camera(page);
+    await page.evaluate(() => {
+      (window as unknown as { downs: number[] }).downs = [];
+    });
     await touch('touchStart', 700, 400);
     await touch('touchMove', 760, 400);
     await pen('mousePressed');
-    // The camera is put back where it was before the palm...
-    await expect.poll(async () => near(await camera(page), p0)).toBe(true);
-    // ...and the palm sliding on no longer moves it.
+    // The camera is put back where it was before the palm, if the pen came
+    // within the palm window as the app saw it (a loaded machine can be slower).
+    const [touchAt, penAt] = await page.evaluate(() => (window as unknown as { downs: number[] }).downs);
+    if (penAt - touchAt < PALM_FIRST_MS) {
+      await expect.poll(async () => near(await camera(page), p0)).toBe(true);
+    } else {
+      test
+        .info()
+        .annotations.push({ type: 'note', description: `pen came ${Math.round(penAt - touchAt)} ms after the palm: no restore expected` });
+    }
+    // Either way, the palm sliding on no longer moves the camera.
+    await page.waitForTimeout(100);
+    const held = await camera(page);
     for (let i = 1; i <= 6; i++) await touch('touchMove', 760 + i * 15, 400);
     await page.waitForTimeout(300);
-    expect(near(await camera(page), p0)).toBe(true);
+    expect(near(await camera(page), held)).toBe(true);
     await pen('mouseReleased');
     await touch('touchEnd');
     await page.waitForTimeout(300);
-    expect(near(await camera(page), p0)).toBe(true);
+    expect(near(await camera(page), held)).toBe(true);
   });
 });
 
