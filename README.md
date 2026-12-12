@@ -58,20 +58,24 @@ Holes cut the solids they overlap within the same group (the whole scene is
 the top-level group). Group objects to keep a hole from cutting something
 else.
 
-Your work is saved in the browser automatically.
 
-## Files and export (Menu)
+## Scenes, files and export (Menu)
 
-- **New scene / Open file / Save file** — projects are `.simplecad.json`
-  files. Drop one onto the window to open it. Ctrl+S / Ctrl+O also work.
-  New and Open can be undone.
+- **Scenes** — several scenes are kept in the browser. The open one's name
+  is in the top bar: tap it (or **Menu › Scenes…**) to open, rename, copy
+  or delete scenes. **New scene** starts an empty one; the open one stays
+  in the list. Work is saved automatically.
+- **Open file / Save file** — projects are `.simplecad.json` files, named
+  after the scene. Opening a file (or dropping one onto the window) adds it
+  as a new scene. Ctrl+S / Ctrl+O also work.
 - **3MF** — for slicers: one object per part, with colours.
 - **STL** — everything merged into one mesh.
 - **Image (PNG)** — the current view at 2× resolution, without grid or
   holes.
 
 Exports contain the selected objects, or everything if nothing is selected.
-Holes are applied, never exported themselves.
+Holes are applied, never exported themselves; hidden objects are left out;
+a section view only affects the view.
 
 ## Install on a tablet
 

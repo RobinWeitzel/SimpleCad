@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { FilePlus2, FolderOpen, Image, Menu, Package, Printer, Save } from 'lucide-preact';
+import { FilePlus2, FolderOpen, Image, Layers, Menu, Package, Printer, Save } from 'lucide-preact';
 import type { App } from '../app';
 
 /** Top-bar menu with file and export actions. */
@@ -42,8 +42,11 @@ export function FileMenu({ app }: { app: App }) {
       </button>
       {open && (
         <div class="menu" role="menu" style={{ top: at.top, left: at.left }}>
-          <button role="menuitem" onClick={run(() => app.newScene())}>
+          <button role="menuitem" onClick={run(() => void app.newScene())}>
             <FilePlus2 size={18} /> New scene
+          </button>
+          <button role="menuitem" onClick={run(() => app.openScenesPanel())}>
+            <Layers size={18} /> Scenes… <small>kept in this browser</small>
           </button>
           <button role="menuitem" onClick={run(() => void app.openFile())}>
             <FolderOpen size={18} /> Open file…

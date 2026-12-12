@@ -9,6 +9,7 @@ import { History } from './model/history';
 import { DEFAULT_SETTINGS, emptyDoc, type Doc, type Obj, type Settings, type ShapeKind, type ShapeObj } from './model/types';
 import {
   alignObjs,
+  newId,
   duplicateObjs,
   editLevel,
   groupObjs,
@@ -29,7 +30,18 @@ import { MeasureTool } from './tools/measureTool';
 import { ArrayTool } from './tools/arrayTool';
 import { arrayCopies, type ArraySpec } from './model/arrays';
 import type { Tool } from './tools/tool';
-import { Autosave, loadAutosave, loadSettings, parseDoc, saveSettings } from './io/storage';
+import {
+  Autosave,
+  deleteSceneDoc,
+  loadSceneDoc,
+  loadScenes,
+  loadSettings,
+  parseDoc,
+  saveSceneDoc,
+  saveScenes,
+  saveSettings,
+  type SceneMeta,
+} from './io/storage';
 import { newerVersion } from './model/validate';
 import { download, fileStem, pickFile } from './io/files';
 import { levelMeshes } from './geom/evaluate';
@@ -110,6 +122,15 @@ export class App {
   private arrayBase: Doc | null = null;
   /** Section view: the plane cutting the scene, or null. View only (not exports). */
   readonly section = signal<Section | null>(null);
+  /** Scenes kept in the browser, most recently made first. */
+  readonly scenes = signal<SceneMeta[]>([]);
+  /** Id of the open scene. */
+  readonly currentScene = signal('');
+  readonly currentSceneName = computed(() => this.scenes.value.find((s) => s.id === this.currentScene.value)?.name ?? '');
+  /** The scenes panel is open. */
+  readonly showScenes = signal(false);
+  /** Set while a scene is being loaded, so loading it isn't saved back as an edit. */
+  private loadingScene = false;
   /** The object list panel is open. */
   readonly showList = signal(false);
   /** Taps add to / remove from the selection (tablet stand-in for Shift). */
@@ -156,16 +177,13 @@ export class App {
       return;
     }
     this.kernel = kernel;
-    const [stored, prefs] = await Promise.all([loadAutosave(), loadSettings()]);
-    const newer = stored && 'newer' in stored ? stored.newer : null;
-    const saved = stored && 'doc' in stored ? stored : null;
-    if (newer !== null) {
-      // A newer version saved the work here: never overwrite it.
-      this.autosave.disable();
-      queueMicrotask(() =>
-        this.toast('Your work was saved by a newer version of SimpleCad. Reload to update; changes here are not saved.', 15000),
-      );
-    }
+    const [{ scenes, current }, prefs] = await Promise.all([loadScenes(), loadSettings()]);
+    const stored = await loadSceneDoc(current);
+    this.scenes.value = scenes;
+    this.currentScene.value = current;
+    this.autosave.target = current;
+    this.autosave.onSaved = (id) => this.touchScene(id);
+    const saved = this.readStored(current, stored);
     if (saved) this.doc.value = saved.doc;
     // Older versions kept settings in the document: adopt those once.
     const initial = prefs ?? saved?.settings;
@@ -194,7 +212,7 @@ export class App {
         first = false;
         return;
       }
-      if (!this.gestureBase) this.autosave.schedule(d);
+      if (!this.gestureBase && !this.loadingScene) this.autosave.schedule(d);
     });
     new HandlesOverlay(this);
     this.status.value = 'ready';
@@ -765,20 +783,177 @@ export class App {
     }, ms);
   }
 
-  /** Start over with an empty scene (undoable). */
-  newScene(): void {
+  // ── Scenes ───────────────────────────────────────────────
+
+  /**
+   * A stored scene as loaded: the parse result, or null. A scene saved by
+   * a newer version is left alone (never saved over), with a message.
+   */
+  private readStored(id: string, stored: Awaited<ReturnType<typeof loadSceneDoc>>) {
+    if (stored && 'newer' in stored) {
+      this.autosave.block(id);
+      queueMicrotask(() =>
+        this.toast('This scene was saved by a newer version of SimpleCad. Reload to update; changes here are not saved.', 15000),
+      );
+      return null;
+    }
+    if (stored?.skipped) {
+      const n = stored.skipped;
+      queueMicrotask(() => this.toast(`${n} object${n > 1 ? 's' : ''} could not be read and ${n > 1 ? 'were' : 'was'} left out`, 5000));
+    }
+    return stored;
+  }
+
+  /** Mark a scene as just saved. */
+  private touchScene(id: string) {
+    this.scenes.value = this.scenes.value.map((s) => (s.id === id ? { ...s, updated: Date.now() } : s));
+    void saveScenes(this.scenes.value, this.currentScene.value);
+  }
+
+  /** Save the open scene (and its picture) before another one opens. */
+  private async leaveScene() {
     this.stopInteraction();
+    // The picture is taken now; encoding it may finish after the switch.
+    void this.updateThumb();
+    await this.autosave.flush();
+  }
+
+  /** Show a scene: fresh undo history, top level, nothing selected. */
+  private enterScene(id: string, doc: Doc) {
+    this.stopInteraction();
+    this.autosave.target = id;
+    this.loadingScene = true;
     batch(() => {
       this.path.value = [];
       this.selection.value = [];
-      this.commit(emptyDoc());
+      this.section.value = null;
+      this.doc.value = doc;
+      this.currentScene.value = id;
     });
-    this.fitAll();
+    this.loadingScene = false;
+    this.history.clear();
+    this.historyVersion.value++;
+    void saveScenes(this.scenes.value, id);
+    this.fitAll(false);
+  }
+
+  private nextSceneName(base = 'Scene'): string {
+    const taken = new Set(this.scenes.value.map((s) => s.name));
+    if (base !== 'Scene' && !taken.has(base)) return base;
+    for (let n = base === 'Scene' ? this.scenes.value.length + 1 : 2; ; n++) {
+      const name = `${base} ${n}`;
+      if (!taken.has(name)) return name;
+    }
+  }
+
+  /** Add a scene with a document and open it. */
+  private async addScene(name: string, doc: Doc): Promise<void> {
+    await this.leaveScene();
+    const meta: SceneMeta = { id: newId(), name: this.nextSceneName(name), updated: Date.now() };
+    await saveSceneDoc(meta.id, doc);
+    this.scenes.value = [meta, ...this.scenes.value];
+    this.enterScene(meta.id, doc);
+  }
+
+  /** A new, empty scene; the open one stays in the list. */
+  async newScene(): Promise<void> {
+    await this.addScene('Scene', emptyDoc());
+  }
+
+  /** Open a stored scene. */
+  async openScene(id: string): Promise<void> {
+    if (id === this.currentScene.value || !this.scenes.value.some((s) => s.id === id)) return;
+    await this.leaveScene();
+    const saved = this.readStored(id, await loadSceneDoc(id));
+    this.enterScene(id, saved?.doc ?? emptyDoc());
+  }
+
+  renameScene(id: string, name: string): void {
+    const n = name.trim();
+    if (!n) return;
+    this.scenes.value = this.scenes.value.map((s) => (s.id === id ? { ...s, name: n } : s));
+    void saveScenes(this.scenes.value, this.currentScene.value);
+  }
+
+  /** Copy a scene (it stays closed), right after the original in the list. */
+  async duplicateScene(id: string): Promise<void> {
+    const src = this.scenes.value.find((s) => s.id === id);
+    if (!src) return;
+    if (id === this.currentScene.value) await this.autosave.flush();
+    const stored = await loadSceneDoc(id);
+    if (stored && 'newer' in stored) {
+      this.toast('That scene is from a newer version of SimpleCad and cannot be copied here');
+      return;
+    }
+    const copy: SceneMeta = { id: newId(), name: this.nextSceneName(`${src.name} copy`), updated: Date.now(), thumb: src.thumb };
+    await saveSceneDoc(copy.id, stored?.doc ?? emptyDoc());
+    // By id: entries are replaced (not changed) when a scene is saved meanwhile.
+    const list = [...this.scenes.value];
+    list.splice(list.findIndex((s) => s.id === id) + 1, 0, copy);
+    this.scenes.value = list;
+    await saveScenes(list, this.currentScene.value);
+  }
+
+  /** Delete a scene for good (the panel asks first). The open one gives way to the next. */
+  async deleteScene(id: string): Promise<void> {
+    if (!this.scenes.value.some((s) => s.id === id)) return;
+    const wasOpen = id === this.currentScene.value;
+    if (wasOpen) this.autosave.cancel();
+    await deleteSceneDoc(id);
+    const rest = this.scenes.value.filter((s) => s.id !== id);
+    if (!wasOpen) {
+      this.scenes.value = rest;
+      await saveScenes(rest, this.currentScene.value);
+      return;
+    }
+    // Open the next scene (or a fresh one), updating the list together with
+    // the view so they always match.
+    let next = rest[0];
+    let doc = emptyDoc();
+    if (next) doc = this.readStored(next.id, await loadSceneDoc(next.id))?.doc ?? doc;
+    else {
+      next = { id: newId(), name: 'Scene 1', updated: Date.now() };
+      rest.push(next);
+      await saveSceneDoc(next.id, doc);
+    }
+    // Re-read the list: entries may have been replaced while loading.
+    const list = this.scenes.value.filter((s) => s.id !== id);
+    if (!list.some((s) => s.id === next.id)) list.push(next);
+    this.scenes.value = list;
+    this.enterScene(next.id, doc);
+  }
+
+  /** Open the scenes panel, with a fresh picture of the open scene. */
+  openScenesPanel(): void {
+    this.showScenes.value = true;
+    void this.updateThumb();
+  }
+
+  /**
+   * Take a small picture of the open scene for the list. The view is drawn
+   * and copied before this returns its promise; encoding finishes later.
+   */
+  private async updateThumb(): Promise<void> {
+    if (this.status.value !== 'ready') return;
+    const id = this.currentScene.value;
+    try {
+      const thumb = await this.picture(0.3);
+      this.scenes.value = this.scenes.value.map((s) => (s.id === id ? { ...s, thumb } : s));
+      await saveScenes(this.scenes.value, this.currentScene.value);
+    } catch {
+      /* no picture: fine */
+    }
+  }
+
+  /** File name for saving and exports: the scene's name, made safe. */
+  private fileBase(): string {
+    const safe = this.currentSceneName.value.replace(/[\\/:*?"<>|]+/g, '-').trim();
+    return safe || fileStem();
   }
 
   saveFile(): void {
     const json = JSON.stringify(this.doc.value, null, 1);
-    download(new Blob([json], { type: 'application/json' }), `${fileStem()}.simplecad.json`);
+    download(new Blob([json], { type: 'application/json' }), `${this.fileBase()}.simplecad.json`);
   }
 
   async openFile(file?: File): Promise<void> {
@@ -799,20 +974,13 @@ export class App {
       );
       return;
     }
-    const d = parsed.doc;
-    // A tool in progress still holds the old document: stop it first.
-    this.stopInteraction();
+    // Opened as a new scene named after the file; the open one stays in the list.
+    await this.addScene(f.name.replace(/(\.simplecad)?\.json$/i, '') || 'Opened', parsed.doc);
     if (parsed.skipped)
       this.toast(
         `${parsed.skipped} object${parsed.skipped > 1 ? 's' : ''} could not be read and ${parsed.skipped > 1 ? 'were' : 'was'} left out`,
         5000,
       );
-    batch(() => {
-      this.path.value = [];
-      this.selection.value = [];
-      this.commit(d);
-    });
-    this.fitAll();
   }
 
   /**
@@ -835,7 +1003,7 @@ export class App {
       this.toast('Nothing to export');
       return;
     }
-    download(new Blob([toSTL(parts.map((p) => p.mesh))], { type: 'model/stl' }), `${fileStem()}.stl`);
+    download(new Blob([toSTL(parts.map((p) => p.mesh))], { type: 'model/stl' }), `${this.fileBase()}.stl`);
   }
 
   export3MF(): void {
@@ -845,17 +1013,22 @@ export class App {
       return;
     }
     const data = to3MF(parts.map((p, i) => ({ name: p.obj.name ?? `Part ${i + 1}`, color: p.obj.color, mesh: p.mesh })));
-    download(new Blob([data as BlobPart], { type: 'model/3mf' }), `${fileStem()}.3mf`);
+    download(new Blob([data as BlobPart], { type: 'model/3mf' }), `${this.fileBase()}.3mf`);
   }
 
   /** PNG of the current view, without grid, handles or highlights. */
   async saveImage(): Promise<void> {
+    download(await this.picture(2), `${this.fileBase()}.png`);
+  }
+
+  /** The current view as a PNG at `scale` × the screen, without grid, handles or highlights. */
+  private async picture(scale: number): Promise<Blob> {
     const sel = this.selection.value;
     this.scene?.setSelection([]);
     this.scene?.setHover(null);
     this.scene?.setCleanView(true);
     try {
-      download(await this.vp.snapshot(2), `${fileStem()}.png`);
+      return await this.vp.snapshot(scale);
     } finally {
       this.scene?.setCleanView(false);
       this.scene?.setSelection(sel);

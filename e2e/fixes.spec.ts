@@ -1,6 +1,6 @@
 // Regression tests for bugs fixed after the v1 review.
 import { expect, test } from '@playwright/test';
-import { box, drag, objects, open, ready, screenOf, setObjects, view } from './helpers';
+import { box, currentSceneKey, drag, objects, open, ready, screenOf, setObjects, storage, view } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await open(page);
@@ -19,27 +19,24 @@ test('settings are not undone and not saved in files', async ({ page }) => {
   expect(r).toEqual({ grid: 10, x: 0, inDoc: false });
 });
 
-test('settings survive a reload; older autosaves hand theirs over once', async ({ page }) => {
-  // An autosave from before settings moved out of the document.
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        const req = indexedDB.open('keyval-store');
-        req.onsuccess = () => {
-          const tx = req.result.transaction('keyval', 'readwrite');
-          const store = tx.objectStore('keyval');
-          store.delete('simplecad.settings');
-          store.put({ format: 'simplecad', version: 1, objects: [], settings: { grid: 10, showHoles: false } }, 'simplecad.doc');
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error);
-        };
-        req.onerror = () => reject(req.error);
-      }),
-  );
+test('settings survive a reload; an older single autosave becomes a scene and hands its settings over', async ({ page }) => {
+  // Storage as a version from before scenes left it.
+  await storage(page, [
+    { op: 'delete', key: 'simplecad.scenes' },
+    { op: 'delete', key: 'simplecad.current' },
+    { op: 'delete', key: 'simplecad.settings' },
+    {
+      op: 'put',
+      key: 'simplecad.doc',
+      value: { format: 'simplecad', version: 1, objects: [box('old')], settings: { grid: 10, showHoles: false } },
+    },
+  ]);
   await page.reload();
   await ready(page);
   expect(await page.evaluate(() => window.simplecad.settings.value)).toEqual({ grid: 10, showHoles: false });
   await expect(page.locator('button[title="Snap 10 mm"]')).toBeVisible();
+  expect((await objects(page)).map((o) => o.id)).toEqual(['old']);
+  expect(await page.evaluate(() => window.simplecad.scenes.value.map((s) => s.name))).toEqual(['Scene 1']);
   // Now stored on their own: changing them sticks across a reload.
   await page.evaluate(() => window.simplecad.setGrid(1));
   await page.waitForTimeout(300);
@@ -143,22 +140,14 @@ test('a damaged file loads what it can, and the app still starts after a reload'
 });
 
 test('a corrupt autosave still loads', async ({ page }) => {
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        const req = indexedDB.open('keyval-store');
-        req.onsuccess = () => {
-          const tx = req.result.transaction('keyval', 'readwrite');
-          tx.objectStore('keyval').put(
-            { format: 'simplecad', version: 1, objects: [{ kind: 'zzz' }, { kind: 'group', children: 3 }, { kind: 'sphere' }] },
-            'simplecad.doc',
-          );
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error);
-        };
-        req.onerror = () => reject(req.error);
-      }),
-  );
+  const key = await currentSceneKey(page);
+  await storage(page, [
+    {
+      op: 'put',
+      key,
+      value: { format: 'simplecad', version: 1, objects: [{ kind: 'zzz' }, { kind: 'group', children: 3 }, { kind: 'sphere' }] },
+    },
+  ]);
   await page.reload();
   await ready(page);
   expect((await objects(page)).map((o) => o.kind)).toEqual(['sphere']);
@@ -166,22 +155,8 @@ test('a corrupt autosave still loads', async ({ page }) => {
 
 test('work saved by a newer version is never overwritten, and newer files are explained', async ({ page }) => {
   const future = { format: 'simplecad', version: 99, objects: [{ kind: 'hyperbox' }] };
-  const idb = (op: 'put' | 'get', value?: unknown) =>
-    page.evaluate(
-      ([op, value]) =>
-        new Promise<unknown>((resolve, reject) => {
-          const req = indexedDB.open('keyval-store');
-          req.onsuccess = () => {
-            const tx = req.result.transaction('keyval', 'readwrite');
-            const store = tx.objectStore('keyval');
-            const r = op === 'put' ? store.put(value, 'simplecad.doc') : store.get('simplecad.doc');
-            tx.oncomplete = () => resolve(r.result);
-            tx.onerror = () => reject(tx.error);
-          };
-          req.onerror = () => reject(req.error);
-        }),
-      [op, value] as const,
-    );
+  const key = await currentSceneKey(page);
+  const idb = async (op: 'put' | 'get', value?: unknown) => (await storage(page, [{ op, key, value }]))[0];
   await idb('put', future);
   await page.reload();
   await ready(page);

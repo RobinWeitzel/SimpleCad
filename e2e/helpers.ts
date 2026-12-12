@@ -84,3 +84,34 @@ export async function tap(page: Page, x: number, y: number): Promise<void> {
 export async function expectNoErrors(errors: string[]): Promise<void> {
   expect(errors, 'page errors').toEqual([]);
 }
+
+/**
+ * Low-level access to the app's browser storage (as an older or newer
+ * version of the app, or damage, might leave it): run `ops` against the
+ * key-value store and return what `get` ops read.
+ */
+export function storage(page: Page, ops: { op: 'get' | 'put' | 'delete'; key: string; value?: unknown }[]): Promise<unknown[]> {
+  return page.evaluate(
+    (ops) =>
+      new Promise<unknown[]>((resolve, reject) => {
+        const req = indexedDB.open('keyval-store');
+        req.onsuccess = () => {
+          const tx = req.result.transaction('keyval', 'readwrite');
+          const store = tx.objectStore('keyval');
+          const reads = ops.map((o) =>
+            o.op === 'get' ? store.get(o.key) : o.op === 'put' ? store.put(o.value, o.key) : store.delete(o.key),
+          );
+          tx.oncomplete = () => resolve(ops.map((o, i) => (o.op === 'get' ? reads[i].result : undefined)));
+          tx.onerror = () => reject(tx.error);
+        };
+        req.onerror = () => reject(req.error);
+      }),
+    ops,
+  );
+}
+
+/** Storage key of the open scene's document. */
+export async function currentSceneKey(page: Page): Promise<string> {
+  const [id] = await storage(page, [{ op: 'get', key: 'simplecad.current' }]);
+  return `simplecad.scene.${id}`;
+}

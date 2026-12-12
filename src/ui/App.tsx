@@ -31,6 +31,7 @@ import { Properties } from './Properties';
 import { ObjectList } from './ObjectList';
 import { ArrayPanel } from './ArrayPanel';
 import { SectionPanel } from './SectionPanel';
+import { ScenesPanel } from './ScenesPanel';
 import { SHAPE_ICONS } from './icons';
 import { FileMenu } from './FileMenu';
 
@@ -197,6 +198,9 @@ export function App() {
         {app && (
           <>
             <FileMenu app={app} />
+            <button class="scene-name" title="Scenes" onClick={() => app.openScenesPanel()}>
+              {app.currentSceneName.value}
+            </button>
             <div class="group">
               <Button label="Undo" disabled={!app.canUndo.value} onClick={() => app.undo()}>
                 <Undo2 size={20} />
@@ -292,6 +296,7 @@ export function App() {
           {app && !app.arrayDraft.value && <Properties app={app} />}
         </main>
       </div>
+      {app && <ScenesPanel app={app} />}
       {app && <Keypad app={app} />}
     </div>
   );
