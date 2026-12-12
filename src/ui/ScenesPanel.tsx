@@ -40,7 +40,7 @@ export function ScenesPanel({ app }: { app: App }) {
           <input
             class="rename"
             aria-label="Scene name"
-            value={s.name}
+            defaultValue={s.name}
             ref={(el) => el?.focus()}
             onKeyDown={(e) => {
               if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
