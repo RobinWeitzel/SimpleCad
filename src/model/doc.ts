@@ -26,25 +26,6 @@ export function makeShape(kind: ShapeKind, pos: Vec3, color: string): ShapeObj {
   return { id: newId(), kind, params: defaultParams(kind), pos, rot: [0, 0, 0], mode: SHAPES[kind].hole ? 'hole' : 'solid', color };
 }
 
-export function findObj(doc: Doc, id: string): Obj | undefined {
-  return doc.objects.find((o) => o.id === id);
-}
-
-export function addObjects(doc: Doc, objs: Obj[]): Doc {
-  return { ...doc, objects: [...doc.objects, ...objs] };
-}
-
-export function removeObjects(doc: Doc, ids: Iterable<string>): Doc {
-  const set = new Set(ids);
-  return { ...doc, objects: doc.objects.filter((o) => !set.has(o.id)) };
-}
-
-/** Replace objects by id with `fn(obj)`; untouched objects are shared. */
-export function updateObjects(doc: Doc, ids: Iterable<string>, fn: (o: Obj) => Obj): Doc {
-  const set = new Set(ids);
-  return { ...doc, objects: doc.objects.map((o) => (set.has(o.id) ? fn(o) : o)) };
-}
-
 /** Copies of objects with fresh ids, shifted by `offset`, added at the end. */
 export function duplicateObjs(objs: Obj[], ids: Iterable<string>, offset: Vec3): { objs: Obj[]; ids: string[] } {
   const set = new Set(ids);
@@ -163,7 +144,7 @@ export function ungroupObjs(objs: Obj[], id: string): { objs: Obj[]; ids: string
 
 export type AlignAt = 'min' | 'mid' | 'max';
 
-/** Align objects along a parent-frame axis to the first one's box. */
+/** Align objects along a parent-frame axis to the first one's box. Locked objects stay put (the first may be locked). */
 export function alignObjs(objs: Obj[], ids: string[], axis: Axis, at: AlignAt): Obj[] {
   if (ids.length < 2) return objs;
   const i = 'xyz'.indexOf(axis);
@@ -173,6 +154,7 @@ export function alignObjs(objs: Obj[], ids: string[], axis: Axis, at: AlignAt): 
   const pick = (b: THREE.Box3) => (at === 'min' ? b.min : at === 'max' ? b.max : b.getCenter(new THREE.Vector3())).getComponent(i);
   const target = pick(worldBox(ref));
   return mapIds(objs, ids.slice(1), (o) => {
+    if (o.locked) return o;
     const d = target - pick(worldBox(o));
     const pos = [...o.pos] as Vec3;
     pos[i] = clean(pos[i] + d);

@@ -266,6 +266,8 @@ export class InputRouter {
       return;
     }
     if (mod || e.altKey) return;
+    // A held key repeats: that would toggle placing or measuring on and off.
+    if (e.repeat) return;
     switch (key) {
       case 'g':
         if (e.shiftKey) this.app.ungroupSelection();

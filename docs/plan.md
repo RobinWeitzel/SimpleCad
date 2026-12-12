@@ -381,6 +381,9 @@ Each milestone ends with something usable on the live site.
   were moving the camera are dropped as palms, and a camera move they
   started under 0.4 s earlier is undone. Palms don't count as a resting
   finger (snap off).
+- Hidden objects neither show nor cut, at any level: a part hidden while
+  editing a group stays hidden (and out of exports) once the group is
+  closed, and Fit ignores hidden objects.
 - File versions: `model/validate.ts` has `FORMAT_VERSION` and
   `MIGRATIONS` (one step per version), applied when a file or autosave is
   read. Files from a newer version are refused with a message, and an

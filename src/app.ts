@@ -191,6 +191,8 @@ export class App {
     this.currentScene.value = current;
     this.autosave.target = current;
     this.autosave.onSaved = (id) => this.touchScene(id);
+    this.autosave.onFailed = () =>
+      this.toast("Couldn't save in this browser (its storage may be full). Use Menu › Save file to keep your work.", 8000);
     const saved = this.readStored(current, stored);
     if (saved) this.doc.value = saved.doc;
     // Older versions kept settings in the document: adopt those once.
@@ -639,6 +641,21 @@ export class App {
     return Math.ceil(((size || 20) + grid) / grid) * grid;
   }
 
+  /**
+   * Centre for a circle array: the level's origin (e.g. holes round a plate
+   * there), unless the selection stands on it; then beside the selection,
+   * far enough out that `count` copies don't overlap.
+   */
+  arrayCenter(count: number): [number, number] {
+    const box = boxOf(this.levelObjs.value.filter((o) => this.arrayIds.includes(o.id)));
+    const c = box.getCenter(new THREE.Vector3());
+    const gap = Math.max(this.arraySpacing('x'), this.arraySpacing('y'));
+    if (Math.hypot(c.x, c.y) >= gap / 2) return [0, 0];
+    const grid = this.settings.value.grid || 1;
+    const r = Math.ceil(Math.max(gap, (gap * count) / (2 * Math.PI)) / grid) * grid;
+    return [clean(c.x - r), clean(c.y)];
+  }
+
   /** Change the array being set up and update the preview. */
   setArray(spec: ArraySpec): void {
     const base = this.arrayBase;
@@ -1047,28 +1064,35 @@ export class App {
     return this.path.value.length === 0 && this.selection.value.length > 0;
   }
 
+  /** The meshes to export, or null (with a message) if there are none or one can't be built. */
   private exportParts(merge: boolean) {
-    if (!this.kernel) return [];
+    if (!this.kernel) return null;
     registerAssets(this.doc.value.assets);
     const only = this.exportsSelection ? this.selection.value : undefined;
-    return levelMeshes(this.kernel, this.doc.value.objects, only, merge);
+    let parts: ReturnType<typeof levelMeshes>;
+    try {
+      parts = levelMeshes(this.kernel, this.doc.value.objects, only, merge);
+    } catch (err) {
+      console.error(err);
+      this.toast('Could not export: an object could not be built', 5000);
+      return null;
+    }
+    if (!parts.length) {
+      this.toast('Nothing to export');
+      return null;
+    }
+    return parts;
   }
 
   exportSTL(): void {
     const parts = this.exportParts(true);
-    if (!parts.length) {
-      this.toast('Nothing to export');
-      return;
-    }
+    if (!parts) return;
     download(new Blob([toSTL(parts.map((p) => p.mesh))], { type: 'model/stl' }), `${this.fileBase()}.stl`);
   }
 
   export3MF(): void {
     const parts = this.exportParts(false);
-    if (!parts.length) {
-      this.toast('Nothing to export');
-      return;
-    }
+    if (!parts) return;
     const data = to3MF(parts.map((p, i) => ({ name: p.obj.name ?? `Part ${i + 1}`, color: p.obj.color, mesh: p.mesh })));
     download(new Blob([data as BlobPart], { type: 'model/3mf' }), `${this.fileBase()}.3mf`);
   }

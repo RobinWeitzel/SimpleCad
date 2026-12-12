@@ -11,12 +11,17 @@ export interface IndexedMesh {
   size: Vec3;
 }
 
-/** Triangle soup (9 floats per triangle) from an STL file; throws if it isn't one. */
+/**
+ * Triangle soup (9 floats per triangle) from an STL file; throws if it isn't one.
+ * Binary files may carry padding after the triangles, and their header may
+ * start with "solid" like an ASCII file (some CAD tools write that).
+ */
 export function parseSTL(buf: ArrayBuffer): Float32Array {
   const dv = new DataView(buf);
   if (buf.byteLength >= 84) {
     const n = dv.getUint32(80, true);
-    if (84 + n * 50 === buf.byteLength) {
+    const fits = n > 0 && 84 + n * 50 <= buf.byteLength;
+    if (fits && (84 + n * 50 === buf.byteLength || !looksAscii(buf))) {
       const out = new Float32Array(n * 9);
       for (let t = 0; t < n; t++) {
         const o = 84 + t * 50 + 12; // skip the normal
@@ -32,6 +37,12 @@ export function parseSTL(buf: ArrayBuffer): Float32Array {
   for (let m = re.exec(text); m; m = re.exec(text)) nums.push(Number(m[1]), Number(m[2]), Number(m[3]));
   if (!nums.length || nums.length % 9 || nums.some((v) => !Number.isFinite(v))) throw new Error('not an STL file');
   return new Float32Array(nums);
+}
+
+/** Does the start of a file read like an ASCII STL (a "facet" soon after "solid")? */
+function looksAscii(buf: ArrayBuffer): boolean {
+  const head = new TextDecoder().decode(buf.slice(0, 1024));
+  return /^\s*solid[^\n]*\n\s*(facet|endsolid)/i.test(head);
 }
 
 /**

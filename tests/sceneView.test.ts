@@ -36,6 +36,30 @@ describe('SceneView', () => {
     expect(v.pickables().map((m) => m.userData.id)).toEqual(['b']);
   });
 
+  it('leaves hidden objects out of the bounds (Fit, section range)', () => {
+    const v = new SceneView(k);
+    v.sync(doc([box('a'), { ...box('b', 200), hidden: true }]), []);
+    const b = v.allBounds();
+    expect(b.min.x).toBeCloseTo(-10);
+    expect(b.max.x).toBeCloseTo(10);
+  });
+
+  it('draws a group whose parts are all hidden as nothing, without failing', () => {
+    const v = new SceneView(k);
+    const g = groupObjs(
+      [
+        { ...box('a'), hidden: true },
+        { ...box('b', 40), hidden: true },
+      ],
+      ['a', 'b'],
+    )!.objs[0];
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    v.sync(doc([g, box('c', 100)]), []);
+    expect(err).not.toHaveBeenCalled();
+    err.mockRestore();
+    expect(v.allBounds().min.x).toBeCloseTo(90);
+  });
+
   it('shares geometry between equal shapes and keeps it when moving', () => {
     const v = new SceneView(k);
     v.sync(doc([box('a'), box('b', 40)]), []);

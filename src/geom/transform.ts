@@ -35,15 +35,16 @@ export function extents(o: ShapeObj): Vec3 {
 }
 
 /**
- * The object's box in its own frame. For a group: the bounds of its solid
- * children (holes only take material away), or of all children if it has
- * no solids.
+ * The object's box in its own frame. For a group: the bounds of its shown
+ * solid children (holes only take material away), else of its shown
+ * children, else of all of them.
  */
 export function localBox(o: Obj): THREE.Box3 {
   if (o.kind === 'group') {
     const box = new THREE.Box3();
-    const solids = o.children.filter((c) => c.mode === 'solid');
-    for (const c of solids.length ? solids : o.children) box.union(worldBox(c));
+    const shown = o.children.filter((c) => !c.hidden);
+    const solids = shown.filter((c) => c.mode === 'solid');
+    for (const c of solids.length ? solids : shown.length ? shown : o.children) box.union(worldBox(c));
     return box;
   }
   const [x, y, z] = extents(o);

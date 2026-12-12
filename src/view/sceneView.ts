@@ -164,9 +164,14 @@ export class SceneView {
     return box;
   }
 
-  /** Bounds of everything shown. */
+  /** Bounds of everything shown (hidden objects and hidden hole ghosts don't count). */
   allBounds(): THREE.Box3 {
-    return new THREE.Box3().setFromObject(this.root);
+    const box = new THREE.Box3();
+    this.root.updateWorldMatrix(false, true);
+    this.root.traverseVisible((o) => {
+      if ((o as THREE.Mesh).isMesh) box.expandByObject(o);
+    });
+    return box;
   }
 
   /** Meshes to raycast against, each with userData.id. */

@@ -78,11 +78,14 @@ export async function loadSceneDoc(id: string): Promise<ParseResult | { newer: n
   }
 }
 
-export async function saveSceneDoc(id: string, doc: Doc): Promise<void> {
+/** Store a scene's document. Resolves with whether it was saved (it fails e.g. when the storage is full). */
+export async function saveSceneDoc(id: string, doc: Doc): Promise<boolean> {
   try {
     await set(sceneKey(id), doc);
+    return true;
   } catch (err) {
     console.warn('saving the scene failed', err);
+    return false;
   }
 }
 
@@ -120,6 +123,8 @@ export class Autosave {
   target = '';
   /** Called after each save, with the scene id. */
   onSaved: (id: string) => void = () => {};
+  /** Called when a save failed. */
+  onFailed: () => void = () => {};
 
   constructor() {
     const flush = () => void this.flush();
@@ -144,10 +149,6 @@ export class Autosave {
     clearTimeout(this.timer);
   }
 
-  isBlocked(id: string): boolean {
-    return this.blocked.has(id);
-  }
-
   schedule(doc: Doc): void {
     if (this.blocked.has(this.target)) return;
     this.latest = doc;
@@ -162,7 +163,7 @@ export class Autosave {
     const d = this.latest;
     const id = this.target;
     this.latest = null;
-    await saveSceneDoc(id, withoutUnusedAssets(d));
-    this.onSaved(id);
+    if (await saveSceneDoc(id, withoutUnusedAssets(d))) this.onSaved(id);
+    else this.onFailed();
   }
 }

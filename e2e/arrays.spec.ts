@@ -73,3 +73,32 @@ test('cancel (or Esc) leaves the scene as it was', async ({ page }) => {
   // Nothing extra to undo: the next undo takes back setting up the scene.
   expect(await page.evaluate(() => window.simplecad.canUndo.value)).toBe(true);
 });
+
+test('a new direction gets the gap that fits it, unless a spacing was typed', async ({ page }) => {
+  await setObjects(page, [box('b', 0, { params: { w: 20, d: 20, h: 40, r: 0 } } as Partial<Obj>)]);
+  await page.evaluate(() => window.simplecad.select(['b']));
+  await page.locator('.contextbar button[aria-label="Array"]').click();
+  // 40 tall + 5 grid → 45 apart going up.
+  await panel(page).getByRole('button', { name: 'Z', exact: true }).click();
+  expect((await objects(page)).map((o) => o.pos[2])).toEqual([0, 45, 90]);
+  // A typed spacing stays when the direction changes.
+  await panel(page).locator('button.field[aria-label^="Spacing"]').click();
+  await page.keyboard.type('60');
+  await page.keyboard.press('Enter');
+  await panel(page).getByRole('button', { name: 'X', exact: true }).click();
+  expect((await objects(page)).map((o) => o.pos[0])).toEqual([0, 60, 120]);
+});
+
+test('a circle array of an object at the origin goes round a centre beside it', async ({ page }) => {
+  await setObjects(page, [box('b')]);
+  await page.evaluate(() => window.simplecad.select(['b']));
+  await page.locator('.contextbar button[aria-label="Array"]').click();
+  await panel(page).getByRole('button', { name: 'Circle' }).click();
+  const spec = await page.evaluate(() => window.simplecad.arrayDraft.value);
+  expect(spec).toMatchObject({ kind: 'circle', center: [-25, 0] });
+  // Six boxes round it, none on top of another.
+  const pos = (await objects(page)).map((o) => o.pos);
+  expect(pos).toHaveLength(6);
+  for (let i = 0; i < pos.length; i++)
+    for (let j = i + 1; j < pos.length; j++) expect(Math.hypot(pos[i][0] - pos[j][0], pos[i][1] - pos[j][1])).toBeGreaterThan(20);
+});

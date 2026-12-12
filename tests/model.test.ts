@@ -1,27 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { emptyDoc } from '../src/model/types';
-import { addObjects, duplicateObjs, makeShape, nextColor, PALETTE, removeObjects, updateObjects } from '../src/model/doc';
+import { duplicateObjs, makeShape, nextColor, PALETTE } from '../src/model/doc';
 import { History } from '../src/model/history';
 import { defaultParams, normalizeParams, screwSize, shapeBottom, shapeSize, SHAPE_KINDS, SHAPES } from '../src/model/shapes';
 import { snap } from '../src/geom/snap';
 import { loadKernel } from '../src/geom/kernel';
-import { volumeOf } from '../src/geom/evaluate';
-import { buildShapeMesh, meshBounds, shapeKey } from '../src/geom/meshes';
+import { geometryKey, volumeOf } from '../src/geom/evaluate';
 
 describe('doc ops', () => {
-  it('add, update, remove without mutating', () => {
-    const d0 = emptyDoc();
-    const a = makeShape('box', [0, 0, 0], '#fff');
-    const b = makeShape('sphere', [10, 0, 0], '#000');
-    const d1 = addObjects(d0, [a, b]);
-    expect(d0.objects).toHaveLength(0);
-    const d2 = updateObjects(d1, [a.id], (o) => ({ ...o, pos: [5, 5, 0] }));
-    expect(d2.objects[0].pos).toEqual([5, 5, 0]);
-    expect(d1.objects[0].pos).toEqual([0, 0, 0]);
-    expect(d2.objects[1]).toBe(d1.objects[1]); // shared
-    expect(removeObjects(d2, [a.id]).objects.map((o) => o.id)).toEqual([b.id]);
-  });
-
   it('picks the next colour from the level being added to', () => {
     const three = [0, 1, 2].map((i) => makeShape('box', [i * 30, 0, 0], PALETTE[i]));
     expect(nextColor(three)).toBe(PALETTE[3]);
@@ -75,8 +60,8 @@ describe('shapes', () => {
       const m = SHAPES[kind].build(k, normalizeParams(kind, p));
       expect(m.status(), kind).toBe('NoError');
       expect(m.volume(), kind).toBeGreaterThan(0);
+      const b = m.boundingBox();
       m.delete();
-      const b = meshBounds(buildShapeMesh(k, kind, p));
       const s = shapeSize(kind, p);
       const z0 = shapeBottom(kind, p);
       expect(z0 === 0 || !!SHAPES[kind].hangs, kind).toBe(true);
@@ -99,7 +84,8 @@ describe('shapes', () => {
   });
 
   it('cache key depends only on normalized params', () => {
-    expect(shapeKey('box', { w: 10, d: 20, h: 30 })).toBe(shapeKey('box', { h: 30, w: 10, d: 20, junk: 1 }));
+    const at = (params: Record<string, number>) => geometryKey({ ...makeShape('box', [0, 0, 0], '#fff'), params });
+    expect(at({ w: 10, d: 20, h: 30 })).toBe(at({ h: 30, w: 10, d: 20, junk: 1 }));
   });
 });
 

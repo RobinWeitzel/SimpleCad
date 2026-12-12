@@ -222,3 +222,11 @@ test('arrow keys move objects the way they look on screen', async ({ page }) => 
   await page.keyboard.press('ArrowLeft');
   expect((await objects(page))[0].pos).toEqual([-10, 5, 50]);
 });
+
+test('holding a shape key starts placing once instead of toggling it', async ({ page }) => {
+  await page.locator('canvas').hover();
+  await page.keyboard.down('b');
+  for (let i = 0; i < 3; i++) await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', repeat: true })));
+  await page.keyboard.up('b');
+  expect(await page.evaluate(() => window.simplecad.placing.value)).toBe('box');
+});

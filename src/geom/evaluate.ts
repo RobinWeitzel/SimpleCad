@@ -5,6 +5,7 @@
 //    children, in the group's own frame. A group with only holes is the
 //    union of its holes (so it can be used as one big hole).
 //  - At any level, a hole cuts the solid siblings it overlaps.
+//  - Hidden objects are left out: they neither show nor cut.
 //
 // Faces keep the colour of the part they came from; faces made by a cut
 // take the colour of the object being cut. Results are cached by content.
@@ -29,10 +30,10 @@ export interface ColoredMesh {
 
 const mat = (m: THREE.Matrix4) => m.elements as unknown as Mat4;
 
-/** Geometry-relevant content of an object (no id, name, visibility). */
+/** Geometry-relevant content of an object (no id or name; hidden parts of a group are left out). */
 export function geometryKey(o: Obj): string {
   const t = `${o.pos.join(',')}|${o.rot.join(',')}|${o.mode}`;
-  if (o.kind === 'group') return `g(${t}|${o.children.map(geometryKey).join(';')})`;
+  if (o.kind === 'group') return `g(${t}|${shown(o.children).map(geometryKey).join(';')})`;
   const p = normalizeParams(o.kind, o.params);
   const shell = (o.mode === 'solid' ? shellKey(o.kind, o.shell) : '') + (o.kind === 'mesh' ? `@${o.asset}${o.flip ? 'f' : ''}` : '');
   return `${o.kind}(${t}|${o.color}|${SHAPES[o.kind].params.map((d) => p[d.key]).join(',')}${shell})`;
@@ -56,8 +57,9 @@ function build(k: Kernel, o: Obj, colors: Map<number, string>, paint: boolean): 
     local.delete();
     return m;
   };
-  const solids = o.children.filter((c) => c.mode === 'solid');
-  const holes = o.children.filter((c) => c.mode === 'hole');
+  const parts = shown(o.children);
+  const solids = parts.filter((c) => c.mode === 'solid');
+  const holes = parts.filter((c) => c.mode === 'hole');
   if (!solids.length)
     return unionAll(
       k,
@@ -78,7 +80,11 @@ function build(k: Kernel, o: Obj, colors: Map<number, string>, paint: boolean): 
   return out;
 }
 
+/** The objects of a list that aren't hidden. */
+const shown = (objs: Obj[]) => objs.filter((c) => !c.hidden);
+
 function unionAll(k: Kernel, parts: Manifold[]): Manifold {
+  if (!parts.length) return k.Manifold.union([]);
   if (parts.length === 1) return parts[0];
   const out = k.Manifold.union(parts);
   for (const p of parts) p.delete();
@@ -88,7 +94,7 @@ function unionAll(k: Kernel, parts: Manifold[]): Manifold {
 /** The first solid leaf's colour: used for faces a cut creates. */
 export function baseColor(o: Obj): string {
   if (o.kind !== 'group') return o.color;
-  const s = o.children.find((c) => c.mode === 'solid') ?? o.children[0];
+  const s = o.children.find((c) => c.mode === 'solid' && !c.hidden) ?? o.children[0];
   return s ? baseColor(s) : o.color;
 }
 
@@ -203,25 +209,12 @@ export function levelMeshes(k: Kernel, objs: Obj[], only?: Iterable<string>, mer
 
 /** Volume of an evaluated object (for tests and future readouts). */
 export function volumeOf(k: Kernel, o: Obj, cutters: Obj[] = []): number {
-  const colors = new Map<number, string>();
-  const m = build(k, o, colors, false);
-  if (!cutters.length) {
-    const v = m.volume();
+  const m = buildCut(k, o, cutters, new Map());
+  try {
+    return m.volume();
+  } finally {
     m.delete();
-    return v;
   }
-  const inv = objMatrix(o).invert();
-  const parts = cutters.map((h) => {
-    const l = build(k, h, colors, false);
-    const p = l.transform(mat(inv.clone().multiply(objMatrix(h))));
-    l.delete();
-    return p;
-  });
-  const cut = unionAll(k, parts);
-  const out = m.subtract(cut);
-  const v = out.volume();
-  for (const x of [m, cut, out]) x.delete();
-  return v;
 }
 
 /** Small LRU cache of evaluated meshes keyed by content. */

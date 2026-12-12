@@ -28,7 +28,16 @@ export function ArrayPanel({ app }: { app: App }) {
     />
   );
   const toLine = () => app.setArray({ kind: 'line', count: spec.count, axis: 'x', spacing: app.arraySpacing('x') });
-  const toCircle = () => app.setArray({ kind: 'circle', count: Math.max(spec.count, 6), angle: 360, center: [0, 0], turn: true });
+  const toCircle = () => {
+    const count = Math.max(spec.count, 6);
+    app.setArray({ kind: 'circle', count, angle: 360, center: app.arrayCenter(count), turn: true });
+  };
+  // A new direction gets the gap that fits it, unless a spacing was typed.
+  const setAxis = (axis: Axis) => {
+    if (spec.kind !== 'line') return;
+    const auto = spec.spacing === app.arraySpacing(spec.axis);
+    set({ axis, spacing: auto ? app.arraySpacing(axis) : spec.spacing });
+  };
 
   return (
     <div class="array-panel" role="dialog" aria-label="Array">
@@ -52,7 +61,7 @@ export function ArrayPanel({ app }: { app: App }) {
           {/* biome-ignore lint/a11y/useSemanticElements: a three-button switch, not a form fieldset */}
           <div class="segmented" role="group" aria-label="Direction">
             {AXES.map((a) => (
-              <button key={a} class={spec.axis === a ? 'on' : ''} onClick={() => set({ axis: a })}>
+              <button key={a} class={spec.axis === a ? 'on' : ''} onClick={() => setAxis(a)}>
                 {AXIS_LABEL[a]}
               </button>
             ))}

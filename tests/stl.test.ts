@@ -3,8 +3,7 @@ import { loadKernel } from '../src/geom/kernel';
 import { parseSTL, weld } from '../src/io/stl';
 import { toSTL } from '../src/io/meshFiles';
 import { buildAsset, decodeAsset, encodeAsset, meshManifold, registerAssets, validAsset } from '../src/geom/assets';
-import { buildShapeMesh } from '../src/geom/meshes';
-import { volumeOf } from '../src/geom/evaluate';
+import { evaluate, volumeOf } from '../src/geom/evaluate';
 import { mirrorObj, worldBox } from '../src/geom/transform';
 import { makeShape, withoutUnusedAssets } from '../src/model/doc';
 import { sanitizeDoc } from '../src/model/validate';
@@ -13,7 +12,7 @@ import type { ShapeObj } from '../src/model/types';
 /** A binary STL of a 20 mm box standing at (100, 50, 5), as a CAD tool might export it. */
 async function boxSTL(): Promise<ArrayBuffer> {
   const k = await loadKernel();
-  const m = buildShapeMesh(k, 'box', { w: 20, d: 20, h: 20, r: 0 });
+  const m = evaluate(k, makeShape('box', [0, 0, 0], '#fff'));
   const moved = new Float32Array(m.positions.length);
   for (let i = 0; i < moved.length; i += 3) {
     moved[i] = m.positions[i] + 100;
@@ -35,6 +34,14 @@ describe('STL import', () => {
     const m = meshManifold(k, mesh)!;
     expect(m.volume()).toBeCloseTo(8000);
     m.delete();
+  });
+
+  it('reads binary STL with padding after the triangles and a header starting with "solid"', async () => {
+    const plain = await boxSTL();
+    const padded = new Uint8Array(plain.byteLength + 7);
+    padded.set(new Uint8Array(plain));
+    padded.set(new TextEncoder().encode('solid box'), 0);
+    expect(parseSTL(padded.buffer)).toEqual(parseSTL(plain));
   });
 
   it('reads ASCII STL and refuses other files', () => {

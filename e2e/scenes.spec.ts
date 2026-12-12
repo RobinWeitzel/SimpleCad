@@ -88,3 +88,14 @@ test('the list shows a picture of each scene', async ({ page }) => {
   await page.locator('.scene-name').click();
   await expect(panel(page).locator('li.current .thumb img')).toBeVisible();
 });
+
+test('a failed autosave says so', async ({ page }) => {
+  // The browser's storage refuses to write, as when it is full.
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+  });
+  await setObjects(page, [box('b')]);
+  await expect(page.locator('.toast')).toContainText("Couldn't save in this browser");
+});

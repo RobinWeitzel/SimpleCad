@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { alignObjs, editLevel, groupObjs, levelMatrix, levelObjects, makeShape, ungroupObjs, addObjects } from '../src/model/doc';
+import { alignObjs, editLevel, groupObjs, levelMatrix, levelObjects, makeShape, ungroupObjs } from '../src/model/doc';
 import { emptyDoc, type Obj, type ShapeObj } from '../src/model/types';
 import { mirrorObj, worldBox, objMatrix } from '../src/geom/transform';
 
@@ -56,7 +56,7 @@ describe('levels', () => {
     const a = box(0, 0),
       b = box(20, 0);
     const g = groupObjs([a, b], [a.id, b.id])!;
-    const doc = addObjects(emptyDoc(), g.objs);
+    const doc = { ...emptyDoc(), objects: g.objs };
     const path = [g.id];
     expect(levelObjects(doc, path)).toHaveLength(2);
     const d2 = editLevel(doc, path, (objs) => objs.slice(1));
@@ -74,6 +74,17 @@ describe('align', () => {
     expect(r(worldBox(out[1]).max)[0]).toBe(5);
     const mid = alignObjs([a, b], [a.id, b.id], 'y', 'mid');
     expect(mid[1].pos[1]).toBe(0);
+  });
+
+  it('leaves locked objects where they are, but can align to one', () => {
+    const a = box(0, 0),
+      b = { ...box(30, 7), locked: true },
+      c = box(60, -4);
+    const out = alignObjs([a, b, c], [a.id, b.id, c.id], 'y', 'min');
+    expect(out[1]).toBe(b);
+    expect(out[2].pos[1]).toBe(0);
+    const toLocked = alignObjs([a, b, c], [b.id, a.id], 'y', 'min');
+    expect(toLocked[0].pos[1]).toBe(7);
   });
 });
 
