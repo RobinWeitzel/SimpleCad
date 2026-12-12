@@ -32,6 +32,13 @@ interface ObjBase {
 export interface ShapeObj extends ObjBase {
   kind: ShapeKind;
   params: Record<string, number>;
+  /** Hollowed out to this wall thickness (mm), optionally open at the top. Only shapes that support it. */
+  shell?: Shell;
+}
+
+export interface Shell {
+  wall: number;
+  open: boolean;
 }
 
 export interface GroupObj extends ObjBase {

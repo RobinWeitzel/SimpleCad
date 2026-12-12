@@ -2,7 +2,7 @@
 // damaged or hand-edited file can never stop the app from drawing.
 import type { Vec3 } from '../geom/vec';
 import { DEFAULT_SETTINGS, emptyDoc, type Doc, type Obj, type Settings, type ShapeKind } from './types';
-import { SHAPE_KINDS, normalizeParams } from './shapes';
+import { SHAPES, SHAPE_KINDS, normalizeParams } from './shapes';
 import { newId } from './doc';
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -114,7 +114,13 @@ export function sanitizeDoc(input: unknown, migrations = MIGRATIONS, current = F
     }
     const kind = v.kind as ShapeKind;
     const raw = isRecord(v.params) ? v.params : {};
-    return { ...base, kind, params: normalizeParams(kind, raw as Record<string, number>) };
+    const params = normalizeParams(kind, raw as Record<string, number>);
+    const sh = v.shell;
+    const shell =
+      SHAPES[kind].shell && isRecord(sh) && typeof sh.wall === 'number' && Number.isFinite(sh.wall) && sh.wall > 0
+        ? { shell: { wall: sh.wall, open: sh.open === true } }
+        : {};
+    return { ...base, kind, params, ...shell };
   };
 
   const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(obj).filter((o): o is Obj => o !== null) : []);

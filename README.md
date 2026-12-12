@@ -44,6 +44,10 @@ top/front/right/3D.
 
 The top bar also switches between perspective and orthographic views.
 
+**Shell** in the panel hollows a box, cylinder, cone, polygon or slot (open
+at the top or closed) and a sphere or ring (closed) to a wall thickness; 0
+makes it solid again.
+
 The magnet button sets the snap step (1 / 5 / 10 mm / off); the eye shows or
 hides holes. The panel on the right has solid/hole, size, position,
 rotation, drop to floor, "Turn 90°", mirror, colours, and — with several objects

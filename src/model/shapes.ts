@@ -4,7 +4,7 @@
 // `hang` below it (a screw hole sinks into the face it is placed on). Every
 // shape is symmetric across its own x = 0 plane (mirroring relies on that).
 import type { Kernel } from '../geom/kernel';
-import type { ShapeKind } from './types';
+import type { Shell, ShapeKind } from './types';
 
 export interface ParamDef {
   key: string;
@@ -46,6 +46,12 @@ export interface ShapeDef {
   hangs?(p: Record<string, number>): number;
   /** New objects of this kind start as holes. */
   hole?: boolean;
+  /**
+   * Hollowing out: the cavity is this shape again with the parameters
+   * `inner` gives (null if the wall leaves no room), raised by the wall.
+   * `open`: whether the cavity may break through the top.
+   */
+  shell?: { open: boolean; inner(p: Record<string, number>, wall: number, open: boolean): Record<string, number> | null };
   /** Text of the dimension label for a parameter (default: the number, "Ø" for diameters). */
   dimText?(key: string, v: number): string;
   /** Build the solid in local coordinates. Caller owns (deletes) the result. */
@@ -84,6 +90,20 @@ export function screwSize(m: number): { clearance: number; bore: number; depth: 
   return { clearance: c0 + (c1 - c0) * f, bore: b0 + (b1 - b0) * f, depth: d0 + (d1 - d0) * f };
 }
 
+/**
+ * Height of a cavity in a shape of height h standing on its base: up to a
+ * wall below the top, or through it when open. Null if there's no room.
+ */
+function cavity(h: number, wall: number, open: boolean): number | null {
+  const ch = open ? h - wall + 1 : h - 2 * wall;
+  return ch > 0.01 ? ch : null;
+}
+
+/** Inner sizes that must stay positive; null if any doesn't. */
+function room(p: Record<string, number>, ...keys: string[]): Record<string, number> | null {
+  return keys.every((k) => p[k] > 0.01) ? p : null;
+}
+
 /** Facets on a full circle; enough to look smooth at mockup scale. */
 export const CIRCLE_SEGMENTS = 64;
 
@@ -98,6 +118,13 @@ export const SHAPES: Record<ShapeKind, ShapeDef> = {
     label: 'Box',
     params: [size('w', 'Width', 20), size('d', 'Depth', 20), size('h', 'Height', 20), size('r', 'Corner radius', 0, 0)],
     axes: { x: 'w', y: 'd', z: 'h' },
+    shell: {
+      open: true,
+      inner: (p, t, open) => {
+        const h = cavity(p.h, t, open);
+        return h === null ? null : room({ w: p.w - 2 * t, d: p.d - 2 * t, h, r: Math.max(0, p.r - t) }, 'w', 'd');
+      },
+    },
     build: (k, p) => {
       const r = Math.min(p.r, Math.min(p.w, p.d) / 2 - 0.01);
       if (r <= 0.01) return k.Manifold.cube([p.w, p.d, p.h], false).translate([-p.w / 2, -p.d / 2, 0]);
@@ -120,6 +147,13 @@ export const SHAPES: Record<ShapeKind, ShapeDef> = {
     label: 'Cylinder',
     params: [size('dia', 'Diameter', 20), size('h', 'Height', 20)],
     axes: { x: 'dia', y: 'dia', z: 'h' },
+    shell: {
+      open: true,
+      inner: (p, t, open) => {
+        const h = cavity(p.h, t, open);
+        return h === null ? null : room({ dia: p.dia - 2 * t, h }, 'dia');
+      },
+    },
     build: (k, p) => k.Manifold.cylinder(p.h, p.dia / 2, p.dia / 2, CIRCLE_SEGMENTS, false),
   },
   tube: {
@@ -143,6 +177,14 @@ export const SHAPES: Record<ShapeKind, ShapeDef> = {
     label: 'Cone',
     params: [size('dia', 'Bottom diameter', 20), size('top', 'Top diameter', 0, 0), size('h', 'Height', 20)],
     axes: { x: 'dia', y: 'dia', z: 'h' },
+    // Approximate: the same taper, both diameters less two walls.
+    shell: {
+      open: true,
+      inner: (p, t, open) => {
+        const h = cavity(p.h, t, open);
+        return h === null ? null : room({ dia: p.dia - 2 * t, top: Math.max(0, p.top - 2 * t), h }, 'dia');
+      },
+    },
     linked: { dia: ['top'] },
     size: (p) => [Math.max(p.dia, p.top), Math.max(p.dia, p.top), p.h],
     build: (k, p) => k.Manifold.cylinder(p.h, p.dia / 2, p.top / 2, CIRCLE_SEGMENTS, false),
@@ -152,6 +194,7 @@ export const SHAPES: Record<ShapeKind, ShapeDef> = {
     label: 'Sphere',
     params: [size('dia', 'Diameter', 20)],
     axes: { x: 'dia', y: 'dia', z: 'dia' },
+    shell: { open: false, inner: (p, t) => room({ dia: p.dia - 2 * t }, 'dia') },
     build: (k, p) => k.Manifold.sphere(p.dia / 2, CIRCLE_SEGMENTS).translate([0, 0, p.dia / 2]),
   },
   wedge: {
@@ -185,6 +228,13 @@ export const SHAPES: Record<ShapeKind, ShapeDef> = {
       size('h', 'Height', 10),
     ],
     axes: { x: 's', y: 's', z: 'h' },
+    shell: {
+      open: true,
+      inner: (p, t, open) => {
+        const h = cavity(p.h, t, open);
+        return h === null ? null : room({ n: p.n, s: p.s - 2 * t, h }, 's');
+      },
+    },
     size: (p) => {
       const pts = polygon(p.n, p.s);
       const xs = pts.map((q) => q[0]),
@@ -203,6 +253,8 @@ export const SHAPES: Record<ShapeKind, ShapeDef> = {
     label: 'Ring',
     params: [size('dia', 'Outer diameter', 30), size('t', 'Thickness', 6)],
     axes: { x: 'dia', y: 'dia', z: 't' },
+    // A hollow ring: same centre line, a thinner tube.
+    shell: { open: false, inner: (p, w) => room({ dia: p.dia - 2 * w, t: torusThickness(p) - 2 * w }, 't') },
     size: (p) => [p.dia, p.dia, torusThickness(p)],
     build: (k, p) => {
       const t = torusThickness(p);
@@ -218,6 +270,13 @@ export const SHAPES: Record<ShapeKind, ShapeDef> = {
     label: 'Slot',
     params: [size('l', 'Length', 30), size('w', 'Width', 10), size('h', 'Height', 10)],
     axes: { x: 'l', y: 'w', z: 'h' },
+    shell: {
+      open: true,
+      inner: (p, t, open) => {
+        const h = cavity(p.h, t, open);
+        return h === null ? null : room({ l: p.l - 2 * t, w: p.w - 2 * t, h }, 'l', 'w');
+      },
+    },
     size: (p) => [Math.max(p.l, p.w), p.w, p.h],
     // A rounded-end slot (stadium), e.g. for adjustment holes.
     build: (k, p) => {
@@ -413,4 +472,28 @@ export function shapeSize(kind: ShapeKind, params: Record<string, number>): Vec3
 export function shapeBottom(kind: ShapeKind, params: Record<string, number>): number {
   const def = SHAPES[kind];
   return def.hangs ? -def.hangs(normalizeParams(kind, params)) : 0;
+}
+
+/**
+ * Build a shape, hollowed out if it has a shell its kind supports.
+ * Caller owns (deletes) the result.
+ */
+export function buildShape(k: Kernel, kind: ShapeKind, params: Record<string, number>, shell?: Shell): Manifold {
+  const def = SHAPES[kind];
+  const p = normalizeParams(kind, params);
+  const solid = def.build(k, p);
+  const inner = shell && shell.wall > 0 && def.shell ? def.shell.inner(p, shell.wall, shell.open && def.shell.open) : null;
+  if (!inner) return solid;
+  const raw = def.build(k, normalizeParams(kind, { ...p, ...inner }));
+  const hollow = raw.translate([0, 0, shell!.wall]);
+  raw.delete();
+  const out = solid.subtract(hollow);
+  solid.delete();
+  hollow.delete();
+  return out;
+}
+
+/** Key of a shell for caches ('' when solid or not supported). */
+export function shellKey(kind: ShapeKind, shell?: Shell): string {
+  return shell && shell.wall > 0 && SHAPES[kind].shell ? `s${shell.wall}${shell.open && SHAPES[kind].shell!.open ? 'o' : 'c'}` : '';
 }

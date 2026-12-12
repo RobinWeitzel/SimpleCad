@@ -69,6 +69,54 @@ function SizeFields({ app, o }: { app: App; o: ShapeObj }) {
   );
 }
 
+/** Hollow out a shape: wall thickness (0 = solid) and, where it can be, an open top. */
+function ShellFields({ app, o }: { app: App; o: ShapeObj }) {
+  const def = SHAPES[o.kind].shell;
+  if (!def) return null;
+  const wall = o.shell?.wall ?? 0;
+  const setShell = (shell: ShapeObj['shell']) =>
+    app.editShapes((x) => {
+      if (x.kind !== o.kind) return x;
+      const { shell: _, ...rest } = x;
+      return shell ? { ...rest, shell } : rest;
+    });
+  return (
+    <Section
+      title={
+        <>
+          Shell <small>hollow inside</small>
+        </>
+      }
+    >
+      <Field
+        label="Wall"
+        value={wall}
+        unit="mm"
+        onTap={() =>
+          app.openKeypad({
+            title: 'Shell wall (0 = solid)',
+            value: wall,
+            unit: 'mm',
+            min: 0,
+            max: 1000,
+            onOk: (v) => setShell(v > 0 ? { wall: clean(v), open: o.shell?.open ?? def.open } : undefined),
+          })
+        }
+      />
+      {def.open && wall > 0 && (
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={!!o.shell?.open}
+            onChange={(e) => setShell({ wall, open: (e.currentTarget as HTMLInputElement).checked })}
+          />
+          Open top
+        </label>
+      )}
+    </Section>
+  );
+}
+
 function PlacementFields({ app, o }: { app: App; o: Obj }) {
   const [open, setOpen] = useState(false);
   const setVec = (key: 'pos' | 'rot', i: number, v: number) =>
@@ -228,6 +276,7 @@ export function Properties({ app }: { app: App }) {
         </button>
       )}
       {o && o.kind !== 'group' && <SizeFields app={app} o={o} />}
+      {o && o.kind !== 'group' && o.mode === 'solid' && <ShellFields app={app} o={o} />}
       {o && <PlacementFields app={app} o={o} />}
       {!o && <AlignFields app={app} />}
       <button class="chip wide" onClick={() => app.dropToFloor()}>

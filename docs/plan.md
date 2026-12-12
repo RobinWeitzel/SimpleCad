@@ -116,8 +116,10 @@ importing into CAD as a reference body; **PNG** screenshot of the view.
   along X), screw hole (M2–M12, ISO 273 clearance + DIN 974 counterbore,
   hangs from the face it is placed on and starts as a hole); a rounded
   plate is a box with a corner radius.
-- Shell (hollow out a solid with a wall thickness) — Manifold can approximate
-  this for simple shapes.
+- ~~Shell (hollow out a solid with a wall thickness)~~ Done per shape: the
+  cavity is the same shape shrunk by the wall (box, cylinder, cone
+  (approximate taper), polygon, slot open or closed; sphere, ring closed).
+  Not for groups, profiles or wedges.
 - Import STL as an object (e.g. to check fit with a bought part).
 - Scene list panel (outliner) with show/hide/lock per object.
 - Multiple scenes/files in the browser storage with a simple file picker.

@@ -10,7 +10,7 @@
 // take the colour of the object being cut. Results are cached by content.
 import * as THREE from 'three';
 import type { Kernel } from './kernel';
-import { SHAPES, normalizeParams } from '../model/shapes';
+import { SHAPES, buildShape, normalizeParams, shellKey } from '../model/shapes';
 import type { Obj } from '../model/types';
 import { objMatrix, worldBox } from './transform';
 
@@ -34,7 +34,8 @@ export function geometryKey(o: Obj): string {
   const t = `${o.pos.join(',')}|${o.rot.join(',')}|${o.mode}`;
   if (o.kind === 'group') return `g(${t}|${o.children.map(geometryKey).join(';')})`;
   const p = normalizeParams(o.kind, o.params);
-  return `${o.kind}(${t}|${o.color}|${SHAPES[o.kind].params.map((d) => p[d.key]).join(',')})`;
+  const shell = o.mode === 'solid' ? shellKey(o.kind, o.shell) : '';
+  return `${o.kind}(${t}|${o.color}|${SHAPES[o.kind].params.map((d) => p[d.key]).join(',')}${shell})`;
 }
 
 /**
@@ -43,7 +44,7 @@ export function geometryKey(o: Obj): string {
  */
 function build(k: Kernel, o: Obj, colors: Map<number, string>, paint: boolean): Manifold {
   if (o.kind !== 'group') {
-    const raw = SHAPES[o.kind].build(k, normalizeParams(o.kind, o.params));
+    const raw = buildShape(k, o.kind, o.params, o.mode === 'solid' ? o.shell : undefined);
     const m = raw.asOriginal();
     raw.delete();
     if (paint) colors.set(m.originalID(), o.color);
